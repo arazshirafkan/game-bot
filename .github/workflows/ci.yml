@@ -50,6 +50,7 @@ jobs:
           GAME=gems node scripts/games-test.mjs
           GAME=bubble node scripts/games-test.mjs
           GAME=hearts,spades,shelem node scripts/games-test.mjs
+          GAME=carrom node scripts/games-test.mjs
       - run: npm run test:ui
       - run: npm run test:games
         env:
