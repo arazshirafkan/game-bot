@@ -103,6 +103,12 @@ async function one(game, i) {
       assert.equal(restored?.moves.length, all.moves.length, 'Hop restores the complete deterministic move list');
       const restoredPhysics = await p.locator('.hop').evaluate((el) => ({ over: el.getAttribute('data-over'), tick: el.getAttribute('data-tick') }));
       assert.equal(restoredPhysics.over, 'true', `Hop client replay should restore game-over state (tick=${restoredPhysics.tick})`);
+      const shell = await p.locator('.solo-hop').evaluate((el) => ({
+        ended: el.getAttribute('data-ended'),
+        runOver: el.getAttribute('data-run-over'),
+        final: Boolean(el.querySelector('.fu-final')),
+      }));
+      console.log('[hop restore immediate] ' + JSON.stringify({ ...restoredPhysics, ...shell }));
     }
   }
   try {
