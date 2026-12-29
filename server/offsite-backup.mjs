@@ -47,7 +47,6 @@ export async function putS3Object({ endpoint, bucket, key, accessKey, secretKey,
   const scope = `${dateStamp}/${region}/s3/aws4_request`;
   const headers = {
     'content-type': 'application/octet-stream',
-    host,
     'x-amz-content-sha256': payloadHash,
     'x-amz-date': amzDate,
   };
