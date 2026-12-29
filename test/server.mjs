@@ -427,11 +427,15 @@ await scenario('refuses to start with missing or unsafe settings', async () => {
   const bad = await S.start({ GOOGLE_CLIENT_ID: '', PUBLIC_URL: 'http://games.test', BOT_TOKEN: 'nonsense' });
   assert.deepEqual(bad, { ok: false, code: 1 });
   for (const re of [/GOOGLE_CLIENT_ID is missing/, /PUBLIC_URL must start with https/, /BOT_TOKEN does not look like/]) assert.match(S.output(), re);
-  await S.start();
+  const restarted = await S.start();
+  assert.equal(restarted.ok, true, S.output());
 });
 
 const code = await S.close();
-if (code !== 0) results.push(false);
+if (code !== 0) {
+  results.push(false);
+  console.log(`✘ server exited with code ${code} during cleanup:\n${S.output()}`);
+}
 const errors = S.output().split('\n').filter((l) => / ERROR /.test(l) && !/Google: |still runs at|GOOGLE_CLIENT_ID|PUBLIC_URL|BOT_TOKEN/.test(l));
 if (errors.length) {
   results.push(false);
