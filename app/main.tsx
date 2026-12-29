@@ -12,6 +12,7 @@ import './styles/kit.css';
 import './styles/boards.css';
 import './styles/party.css';
 import './styles/solo.css';
+import './styles/premium.css';
 import { render } from 'preact';
 
 /*
