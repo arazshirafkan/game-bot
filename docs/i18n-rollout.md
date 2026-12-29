@@ -9,7 +9,7 @@
 
 ## Shared translation contract
 
-`tgcloud/lib/i18n/en.js` is the source dictionary. The same keys are consumed by the Telegram bot, Mini App and standalone website. All locale dictionaries are grouped in the single module `tgcloud/lib/i18n/locales.js`; do not create one JavaScript module per language because the serverless platform has a strict module-count ceiling. Each enabled locale must:
+`DICTS.en` inside `tgcloud/lib/i18n/locales.js` is the source dictionary. The same keys are consumed by the Telegram bot, Mini App and standalone website. All locale dictionaries are grouped in the single module `tgcloud/lib/i18n/locales.js`; do not create one JavaScript module per language because the serverless platform has a strict module-count ceiling. Each enabled locale must:
 
 1. Contain exactly the same keys as English.
 2. Preserve every placeholder, such as `{name}`, `{n}` and `{game}`.
