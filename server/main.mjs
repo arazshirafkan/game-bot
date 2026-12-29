@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readEnv } from './env.mjs';
+import { uploadOffsiteBackup } from './offsite-backup.mjs';
 import { callApi, configureApi } from './sdk/api.mjs';
 import { rawDatabase, setupDatabase } from './sdk/db.mjs';
 
@@ -19,16 +20,19 @@ async function modules(dir) {
   return out;
 }
 
-/** A copy of the database once a day, the last seven kept. */
+/** A daily local snapshot; the last seven are kept. */
 function backup(dataDir) {
   const dir = path.join(dataDir, 'backup');
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   fs.chmodSync(dir, 0o700);
   const file = path.join(dir, `game-${stamp().slice(0, 10)}.db`);
-  if (fs.existsSync(file)) return;
-  rawDatabase().prepare('VACUUM INTO ?').run(file);
+  if (!fs.existsSync(file)) rawDatabase().prepare('VACUUM INTO ?').run(file);
   const old = fs.readdirSync(dir).filter((f) => /^game-[\d-]+\.db$/.test(f)).sort().slice(0, -7);
-  for (const f of old) fs.unlinkSync(path.join(dir, f));
+  for (const f of old) {
+    fs.unlinkSync(path.join(dir, f));
+    try { fs.unlinkSync(path.join(dir, `${f}.uploaded`)); } catch (err) { if (err.code !== 'ENOENT') throw err; }
+  }
+  return file;
 }
 
 async function main() {
@@ -94,17 +98,37 @@ async function main() {
       sending = false;
     }
   }, 1500);
-  const housekeeping = () => {
+  let housekeepingBusy = false;
+  const housekeeping = async () => {
+    if (housekeepingBusy) return;
+    housekeepingBusy = true;
     try {
       cleanUp();
       server.sweep();
-      backup(settings.dataDir);
+      const file = backup(settings.dataDir);
+      if (settings.backupS3) {
+        const marker = `${file}.uploaded`;
+        if (!fs.existsSync(marker)) {
+          try {
+            const result = await uploadOffsiteBackup(file, settings.backupS3);
+            fs.writeFileSync(marker, JSON.stringify({ key: result.key, etag: result.etag, bytes: result.bytes, uploadedAt: stamp() }), { mode: 0o600 });
+            fs.chmodSync(marker, 0o600);
+            log.info(`offsite backup: ${result.key} (${result.bytes} encrypted bytes)`);
+          } catch (err) {
+            /* Keep serving. The missing marker makes the next hourly pass retry the upload. */
+            log.error(`offsite backup: ${(err && err.message) || err}`);
+          }
+        }
+      }
     } catch (err) {
       log.error(`housekeeping: ${(err && err.stack) || err}`);
+    } finally {
+      housekeepingBusy = false;
     }
   };
-  housekeeping();
-  const hourly = setInterval(housekeeping, 3600 * 1000);
+  void housekeeping();
+
+  const hourly = setInterval(() => { void housekeeping(); }, 3600 * 1000);
 
   let stopping = false;
   const stop = async () => {
