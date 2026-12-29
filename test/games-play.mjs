@@ -65,6 +65,24 @@ const choose = async (c, cards, name) => {
   await made(c, name, () => c.p.click(primary));
 };
 
+/* A visible point inside an SVG region. Its group can span several disconnected hexes,
+   so Playwright's default bounding-box centre can land in the sea or on another region. */
+const visibleRegionPoint = async (locator) => locator.evaluate((el) => {
+  const rect = el.getBoundingClientRect();
+  for (let y = rect.top + 2; y < rect.bottom - 2; y += 2) {
+    for (let x = rect.left + 2; x < rect.right - 2; x += 2) {
+      const hit = document.elementFromPoint(x, y);
+      if (hit === el || el.contains(hit)) return { x: x - rect.left, y: y - rect.top };
+    }
+  }
+  throw new Error('No visible point found inside the selected map region');
+});
+const tapRegion = async (c, region) => {
+  const target = c.p.locator(`.region[data-r="${region}"]`);
+  await target.waitFor({ state: 'visible' });
+  await target.click({ position: await visibleRegionPoint(target), force: true });
+};
+
 /* The middle of a spot on the picture, in parts of its width and height. */
 const spot = async (c, x, y) => { const b = await c.p.locator('.scene').boundingBox(); return [b.x + b.width * x, b.y + b.height * y]; };
 /* Aims by touching the picture, then shoots with the button. */
@@ -324,14 +342,17 @@ export const PLAY = {
     let r = await myMove(c, '.region.can');
     const { at } = c.mod.auto(r.state, c.seat, Math.random);
     await c.p.locator('.acts .btn').last().click();
-    await made(c, 'place', () => c.p.locator(`.region[data-r="${at}"]`).click({ force: true }));
+    await made(c, 'place', () => tapRegion(c, at));
     r = await myMove(c, '.acts .btn');
-    let a = c.mod.auto(r.state, c.seat, () => 0.1);
+    const a = c.mod.auto(r.state, c.seat, () => 0.1);
     if (a.type === 'attack') {
-      await c.p.locator(`.troops`).first().waitFor();
-      await c.p.locator(`.region[data-r="${a.from}"]`).click({ force: true });
+      const source = c.p.locator(`.region[data-r="${a.from}"]`);
+      await tapRegion(c, a.from);
+      /* Wait for the UI to mark the legal adjacent targets before clicking one. */
+      await c.p.locator(`.region[data-r="${a.from}"].can`).waitFor({ state: 'attached', timeout: 3000 });
+      await c.p.locator(`.region[data-r="${a.to}"].can`).waitFor({ state: 'attached', timeout: 3000 });
       await c.shot('1b-attack');
-      await made(c, 'attack', () => c.p.locator(`.region[data-r="${a.to}"]`).click({ force: true }));
+      await made(c, 'attack', () => tapRegion(c, a.to));
     }
     if (await myMove(c, '.acts .btn')) await made(c, 'end', () => c.p.click(primary));
   },
