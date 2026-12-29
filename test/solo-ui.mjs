@@ -52,6 +52,7 @@ async function one(game, i) {
     for (let k = 0; k < 24; k += 1) { await p.mouse.move(b.x + b.width * (0.5 + 0.25 * Math.sin(k / 3)), b.y + b.height * 0.7); await wait(70); }
     await shot('1b-play');
     await p.mouse.up();
+    await wait(250); /* let Hop flush its final pointer/tick batch before the fixture is replaced */
   } else {
     for (let k = 0; k < 10; k += 1) {
       const { seed, moves } = await saved(p, game);
@@ -82,9 +83,14 @@ async function one(game, i) {
   clock.offset += 3600;
   await p.reload();
   let hopImmediate = null;
+  const persisted = game === 'hop' ? await saved(p, game) : null;
+  if (game === 'hop') {
+    assert.equal(persisted?.run, run.run, 'Hop fixture keeps the original run id before reload');
+    assert.deepEqual(persisted?.moves, moves, 'Hop pointer-up flush must not overwrite the deterministic fixture');
+  }
   const hopReplayOver = game !== 'hop' || (() => {
     const state = SOLO.hop.start(run.seed);
-    for (const move of moves) if (SOLO.hop.play(state, move) === null) return false;
+    for (const move of persisted.moves) if (SOLO.hop.play(state, move) === null) return false;
     return state.over;
   })();
   if (!g.over || !hopReplayOver) {
