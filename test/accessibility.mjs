@@ -25,6 +25,7 @@ const context = await browser.newContext({
   ignoreHTTPSErrors: true,
   viewport: { width: 390, height: 844 },
   deviceScaleFactor: 2,
+  reducedMotion: 'reduce',
 });
 const page = await context.newPage();
 page.setDefaultTimeout(10000);
@@ -74,6 +75,7 @@ try {
   await page.getByRole('link', { name: 'A11y' }).click();
   await page.waitForURL(`${ORIGIN}/**`);
   await page.locator('.covers .cover').first().waitFor();
+  await page.waitForTimeout(30);
   await audit('home-en-mobile');
 
   for (const [index, label] of [[1, 'ranks'], [2, 'profile'], [3, 'settings']]) {
