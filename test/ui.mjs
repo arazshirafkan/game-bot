@@ -292,7 +292,9 @@ await scenario('hokm: a human and a friend with two bots; trump picked and cards
         return [...document.querySelectorAll('.hand .pcard')].findIndex((x) => x.querySelector('.pc-mid').textContent === SUIT[c[0]] && x.querySelector('.pc-corner').textContent.startsWith(rank));
       }, card);
       assert.ok(idx >= 0 && (await el.count()) >= 0);
-      // tap the visible strip of the card (the next card overlaps its right side), twice: select, play
+      // Wait until the staggered deal animation has fully settled before tapping the overlapping cards.
+      await p.waitForFunction(() => [...document.querySelectorAll('.hand .pcard')].every((card) => card.getAnimations().every((animation) => animation.playState === 'finished')));
+      // Tap the visible strip of the card (the next card overlaps its right side), twice: select, play.
       await p.locator('.hand .pcard').nth(idx).click({ position: { x: 9, y: 40 } });
       await wait(350);
       await p.locator('.hand .pcard').nth(idx).click({ position: { x: 9, y: 30 } });
