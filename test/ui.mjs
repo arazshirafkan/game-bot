@@ -592,11 +592,11 @@ await scenario('ranks, profile and settings (switching to Persian turns the app 
   const p = await open(users.sam);
   await p.waitForSelector('.tabbar');
   await p.click('.tabbar button:nth-child(2)');
-  await p.waitForSelector('.list-item, .center-pad.hint');
+  await p.waitForSelector('.rank-empty, .rank-podium, .rank-list-wrap');
   await wait(300);
   await shot(p, '16-ranks');
   await p.click('.tabbar button:nth-child(3)');
-  await p.waitForSelector('.stat-card');
+  await p.waitForSelector('.profile-metrics');
   await shot(p, '17-profile');
   await p.click('.tabbar button:nth-child(4)');
   await p.waitForSelector('.option');
