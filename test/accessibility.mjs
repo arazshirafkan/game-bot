@@ -34,11 +34,6 @@ await page.route(`${ORIGIN}/__axe/axe.min.js`, (route) => route.fulfill({
   body: fs.readFileSync(axePath, 'utf8'),
 }));
 const failures = [];
-await page.route(ORIGIN + '/__test/axe.min.js', (route) => route.fulfill({
-  status: 200,
-  contentType: 'application/javascript',
-  body: fs.readFileSync(axePath),
-}));
 
 async function audit(label) {
   /* Navigation replaces the document and clears injected scripts; check the current page each time. */
