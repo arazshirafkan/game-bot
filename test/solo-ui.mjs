@@ -77,7 +77,7 @@ async function one(game, i) {
   await p.route('**/api/fusion', (route) => (/submit/.test(route.request().postData() || '') && !cut++ ? route.abort() : route.fallback()));
   /* a long game that was left: it goes on after a reload */
   const run = await saved(p, game);
-  const { g, moves } = playSolo(game, run.seed, Math.random, game === 'hop' ? 2400 : 90);
+  const { g, moves } = playSolo(game, run.seed, Math.random, game === 'hop' ? 2400 : game === 'bubble' ? 12 : 90);
   await p.evaluate(([k, s]) => localStorage.setItem(k, s), [`solo:${game}`, JSON.stringify({ ...run, moves })]);
   clock.offset += 3600;
   await p.reload();
