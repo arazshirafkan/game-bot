@@ -18,13 +18,16 @@ async function myMove(c, ready, ms = 30000) {
 }
 /* Runs `act`, then checks that the room moved on: the tap was a move. */
 async function made(c, name, act) {
-  const before = (await c.room()).ver;
+  const beforeRoom = await c.room();
+  const before = beforeRoom.ver;
   await act();
   for (let i = 0; i < 40; i += 1) {
     if ((await c.room()).ver > before) { c.tapped.push(name); return; }
     await wait(100);
   }
-  throw new Error(`tapping "${name}" made no move`);
+  const after = await c.room();
+  const detail = name === 'attack' ? `; before=${JSON.stringify({ ver: beforeRoom.ver, phase: beforeRoom.state?.phase, turn: beforeRoom.state?.turn, seat: c.seat, owner: beforeRoom.state?.owner, men: beforeRoom.state?.men })}; after=${JSON.stringify({ ver: after.ver, phase: after.state?.phase, turn: after.state?.turn, owner: after.state?.owner, men: after.state?.men })}; dom=${JSON.stringify(await c.p.evaluate(() => ({ can: [...document.querySelectorAll('.region.can')].map((el) => el.getAttribute('data-r')), hint: document.querySelector('.turn-line')?.textContent, acts: document.querySelector('.acts')?.textContent }))) }` : '';
+  throw new Error(`tapping "${name}" made no move${detail}`);
 }
 const primary = '.acts .btn.primary:not([disabled])';
 const card = (c, i) => c.p.locator('.hand .pcard').nth(i);
