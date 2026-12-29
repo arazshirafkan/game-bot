@@ -66,7 +66,7 @@ async function one(game, i) {
       const now = (await saved(p, game)).moves;
       assert.equal(now.length, moves.length + 1, `${game}: the tap was a move (${m})`);
       if (game !== 'bubble') assert.equal(now[now.length - 1], m);
-      await wait(game === 'bubble' ? 1300 : 420);
+      await wait(game === 'bubble' ? 100 : 420);
     }
     const { seed, moves } = await saved(p, game);
     assert.equal(await score(p), String(replay(game, seed, moves).score), 'the score on the screen');
