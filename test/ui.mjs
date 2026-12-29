@@ -282,6 +282,12 @@ await scenario('hokm: a human and a friend with two bots; trump picked and cards
     const p = pages[s.turn];
     if (s.phase === 'play' && p && s.turn === seatOf[p === a ? users.sam.id : users.nina.id]) {
       await p.waitForSelector('.your-turn', { timeout: 8000 });
+      /* The room can publish the next turn before its previous action request has fully
+         released the busy flag. Wait for the hand to become interactive, then re-check
+         that this is still the same player's turn before selecting a card. */
+      await p.waitForSelector('.hand.live', { timeout: 8000 });
+      await wait(250);
+      if (!(await p.locator('.your-turn').count())) continue;
       const legal = s.trick.length ? s.hands[s.turn].filter((c) => c[0] === s.trick[0].card[0]) : s.hands[s.turn];
       const card = (legal.length ? legal : s.hands[s.turn])[0];
       const el = p.locator('.hand .pcard').filter({ has: p.locator(`text="${card[0] === 'H' ? '♥' : card[0] === 'S' ? '♠' : card[0] === 'D' ? '♦' : '♣'}"`) });
