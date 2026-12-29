@@ -138,7 +138,7 @@ export default function Tricks({ room, busy, move }: BoardProps) {
           )}
         </div>
       )}
-      {room.you >= 0 && <Hand cards={hand} sel={sel} live={mine} dealKey={dealKey} dim={(c) => playing && !legal.includes(c)} onTap={tap} live={ready} />}
+      {room.you >= 0 && <Hand cards={hand} sel={sel} live={ready} dealKey={dealKey} dim={(c) => playing && !legal.includes(c)} onTap={tap} />}
     </div>
   );
 }
