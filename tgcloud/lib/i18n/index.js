@@ -1,7 +1,7 @@
 /*
- * Languages: en, fr, ru, fa. t(lang, key, vars) fills {placeholders}; numbers in vars come out in
- * the language's digits (Persian digits for fa). Missing keys fall back to English. Shared by the
- * bot and the Mini App. No Intl: the platform's isolate doesn't have it.
+ * A 100-language metadata catalogue and four complete dictionaries (en, fr, ru, fa). t(lang, key, vars)
+ * fills {placeholders}; unsupported locales fall back to English. Shared by the bot and Mini App.
+ * No Intl: the platform's isolate doesn't have it.
  */
 import en from './en.js';
 import fa from './fa.js';
