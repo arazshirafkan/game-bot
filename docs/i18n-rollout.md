@@ -37,6 +37,10 @@
 - Persian and Arabic digit shaping is handled in the shared helper for server-side messages.
 - The UI includes script-aware system font fallbacks. Device-level font availability still needs real-device review.
 
+## Coverage evidence
+
+Run `npm run i18n:report` to generate `test/output/reports/i18n-coverage.json` and `test/output/reports/i18n-coverage.md`. CI uploads these files as a 30-day artifact so the exact complete/pending language list is reviewable for each run.
+
 ## Release gate
 
-A locale is complete only when all product surfaces are translated and tested. A catalogue entry, machine-generated draft or English fallback is not a completed language.
+A locale is complete only when all product surfaces are translated and tested. A catalogue entry, machine-generated draft or English fallback is not a completed language. The report counts only dictionaries actually present in the shared bundle; it never counts catalogue entries or fallback text as completed translations.
