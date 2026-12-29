@@ -7,21 +7,26 @@ import en from './en.js';
 import fa from './fa.js';
 import fr from './fr.js';
 import ru from './ru.js';
+import { LANGUAGE_BY_CODE, LANGUAGE_CATALOG, RTL_LANGUAGES } from './languages.js';
 
 export const LANGS = ['en', 'fr', 'ru', 'fa'];
 const DICTS = { en, fr, ru, fa };
 
-export const isRtl = (lang) => lang === 'fa';
+export { LANGUAGE_BY_CODE, LANGUAGE_CATALOG };
+
+export const isRtl = (lang) => RTL_LANGUAGES.has(String(lang || '').toLowerCase().split(/[-_]/)[0]);
 
 /* A Telegram language_code to one of ours (English when unknown). */
 export function pickLang(code) {
-  const c = String(code || '').toLowerCase().slice(0, 2);
+  const c = String(code || '').trim().toLowerCase().replace(/_/g, '-').split('-')[0];
   return LANGS.includes(c) ? c : 'en';
 }
 
 export function num(lang, n) {
   const s = String(n);
-  return lang === 'fa' ? s.replace(/[0-9]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]) : s;
+  const code = String(lang || '').toLowerCase().split(/[-_]/)[0];
+  const digits = code === 'fa' || code === 'ps' ? '۰۱۲۳۴۵۶۷۸۹' : code === 'ar' ? '٠١٢٣٤٥٦٧٨٩' : null;
+  return digits ? s.replace(/[0-9]/g, (d) => digits[Number(d)]) : s;
 }
 
 export function t(lang, key, vars) {
