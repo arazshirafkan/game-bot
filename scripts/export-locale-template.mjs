@@ -15,5 +15,5 @@ const template = {
 };
 mkdirSync('translations', { recursive: true });
 const path = 'translations/' + code + '.json';
-writeFileSync(path, JSON.stringify(template, null, 2) + '\n', { flag: 'wx' });
+writeFileSync(path, JSON.stringify(template, null, 2) + String.fromCharCode(10), { flag: 'wx' });
 console.log('Created ' + path + ' with ' + Object.keys(template.keys).length + ' source strings.');
