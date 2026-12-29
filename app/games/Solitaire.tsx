@@ -397,12 +397,15 @@ const GAME: Record<string, (p: { run: Run }) => any> = { tiles: Tiles, bubble: B
 export default function Solitaire({ game }: { game: string }) {
   const { run, over, result, failed, submit, fresh } = useRun(game);
   const Game = GAME[game];
-  if (!run.id && !over) return <div class="center-screen"><Spinner /></div>;
+  /* The deterministic game state is authoritative. Deriving completion from it also covers a
+     completed run restored from localStorage before the async submit result has arrived. */
+  const ended = over || Boolean(run.g?.over);
+  if (!run.id && !ended) return <div class="center-screen"><Spinner /></div>;
   return (
     <div class={`solo screen-in solo-${game}`}>
       <Game key={run.id} run={run} />
       <p class="hint center">{t(`how_${game}`)}</p>
-      {over && (
+      {ended && (
         <Overlay>
           <div class="result-emoji"><GameArt game={game} size={84} /></div>
           <h1>{t(`over_${game}`)}</h1>
