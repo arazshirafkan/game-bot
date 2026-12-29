@@ -16,6 +16,7 @@ const run = (game) => new Promise((done) => {
   const p = spawn(process.execPath, ['--no-warnings', '--import', './server/sdk/register.mjs', BEST_GAMES.includes(game) ? 'test/solo-ui.mjs' : 'test/games-ui.mjs'], { cwd: ROOT, env: { ...process.env, GAME: game } });
   let out = '';
   let timedOut = false;
+  let spawnError = false;
   let settled = false;
   const finish = () => { if (!settled) { settled = true; done(); } };
   const timer = setTimeout(() => {
@@ -27,6 +28,7 @@ const run = (game) => new Promise((done) => {
   timer.unref?.();
   for (const stream of [p.stdout, p.stderr]) stream.on('data', (data) => { out += data; });
   p.on('error', (error) => {
+    spawnError = true;
     clearTimeout(timer);
     failed += 1;
     console.error('[error] ' + game + ': ' + error.message);
@@ -34,6 +36,7 @@ const run = (game) => new Promise((done) => {
   });
   p.on('close', (code) => {
     clearTimeout(timer);
+    if (spawnError) return finish();
     if (timedOut || code) {
       failed += 1;
       console.error((timedOut ? '[timeout] ' + game + ' after ' + timeoutMs + 'ms' : '[fail] ' + game + ' (exit ' + code + ')'));
