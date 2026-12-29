@@ -14,8 +14,8 @@ assert.equal(template.locale?.code, code, 'locale code mismatch');
 const source = DICTS.en;
 const sourceKeys = Object.keys(source).sort();
 assert.deepEqual(Object.keys(template.keys || {}).sort(), sourceKeys, 'translation keys must match English exactly');
-const placeholders = (value) => [...String(value).matchAll(/\\{(\\w+)\\}/g)].map((match) => match[1]).sort();
-const tags = (value) => [...String(value).matchAll(/<\\/?[a-z][^>]*>/gi)].map((match) => match[0].replace(/\\s+/g, ' ').trim());
+const placeholders = (value) => [...String(value).matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
+const tags = (value) => [...String(value).matchAll(/<\/?[a-z][^>]*>/gi)].map((match) => match[0].replace(/\s+/g, ' ').trim());
 const dictionary = {};
 for (const key of sourceKeys) {
   const entry = template.keys[key];
@@ -25,10 +25,10 @@ for (const key of sourceKeys) {
   assert.deepEqual(tags(entry.translation), tags(source[key]), key + ': HTML tag structure differs');
   dictionary[key] = entry.translation;
 }
-const entry = '  ' + code + ': ' + JSON.stringify(dictionary, null, 2).replace(/^/gm, '  ').trimStart() + ',\\n';
+const entry = '  ' + code + ': ' + JSON.stringify(dictionary, null, 2).replace(/^/gm, '  ').trimStart() + ',\n';
 const bundlePath = 'tgcloud/lib/i18n/locales.js';
 const bundle = readFileSync(bundlePath, 'utf8');
-const marker = /\\n\\}\\);\\s*$/;
+const marker = /\n\}\);\s*$/;
 assert.ok(marker.test(bundle), 'locale bundle ending not found');
-writeFileSync(bundlePath, bundle.replace(marker, '\\n' + entry + '});\\n'));
+writeFileSync(bundlePath, bundle.replace(marker, '\n' + entry + '});\n'));
 console.log('Added ' + code + ' to the shared locale bundle (' + sourceKeys.length + ' reviewed strings). Run npm run check:i18n and the full CI suite before release.');
