@@ -26,7 +26,7 @@ async function made(c, name, act) {
     await wait(100);
   }
   const after = await c.room();
-  const detail = name === 'attack' ? `; before=${JSON.stringify({ ver: beforeRoom.ver, phase: beforeRoom.state?.phase, turn: beforeRoom.state?.turn, seat: c.seat, owner: beforeRoom.state?.owner, men: beforeRoom.state?.men })}; after=${JSON.stringify({ ver: after.ver, phase: after.state?.phase, turn: after.state?.turn, owner: after.state?.owner, men: after.state?.men })}; dom=${JSON.stringify(await c.p.evaluate(() => ({ can: [...document.querySelectorAll('.region.can')].map((el) => el.getAttribute('data-r')), hint: document.querySelector('.turn-line')?.textContent, acts: document.querySelector('.acts')?.textContent }))) }` : '';
+  const detail = ['attack', 'place'].includes(name) ? `; before=${JSON.stringify({ ver: beforeRoom.ver, phase: beforeRoom.state?.phase, turn: beforeRoom.state?.turn, fresh: beforeRoom.state?.fresh, seat: c.seat, owner: beforeRoom.state?.owner, men: beforeRoom.state?.men })}; after=${JSON.stringify({ ver: after.ver, phase: after.state?.phase, turn: after.state?.turn, fresh: after.state?.fresh, owner: after.state?.owner, men: after.state?.men })}; dom=${JSON.stringify(await c.p.evaluate(() => ({ can: [...document.querySelectorAll('.region.can')].map((el) => el.getAttribute('data-r')), hint: document.querySelector('.turn-line')?.textContent, acts: document.querySelector('.acts')?.textContent }))) }` : '';
   throw new Error(`tapping "${name}" made no move${detail}`);
 }
 const primary = '.acts .btn.primary:not([disabled])';
@@ -345,6 +345,7 @@ export const PLAY = {
     let r = await myMove(c, '.region.can');
     const { at } = c.mod.auto(r.state, c.seat, Math.random);
     await c.p.locator('.acts .btn').last().click();
+    await c.p.locator(`.region[data-r="${at}"].can`).waitFor({ state: 'attached', timeout: 3000 });
     await made(c, 'place', () => tapRegion(c, at));
     r = await myMove(c, '.acts .btn');
     const a = c.mod.auto(r.state, c.seat, () => 0.1);
