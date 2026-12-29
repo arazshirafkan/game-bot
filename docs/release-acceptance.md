@@ -41,7 +41,7 @@ Automated coverage does not replace owner acceptance. It should still include at
 
 ## 5. Release decision
 
-- [x] Latest full code-validation PR CI passed on commit `f3d6ebb40585bca41445fb318f7f14f5e3b08821` (run [52489469534](https://github.com/arazshirafkan/game-bot/actions/runs/52489469534)). The checklist-only follow-up commits are `3f5c35415093cd39118ec0d8fa479bb08d4618d7` and `554e853fe7a719d7cb2eee5ab752162b63799ca5`; neither has an associated CI run yet.
+- [x] Latest full code-validation PR CI passed on commit `f3d6ebb40585bca41445fb318f7f14f5e3b08821` (run [52489469534](https://github.com/arazshirafkan/game-bot/actions/runs/52489469534)). This PR head includes documentation-only follow-up changes after the validated code commit; no CI run is currently associated with the documentation-updated head.
 - [ ] Owner has reviewed the CI report and completed the checks above.
 - [ ] Translation coverage is accurately stated in product copy.
 - [ ] Owner explicitly approves merging and deployment.
