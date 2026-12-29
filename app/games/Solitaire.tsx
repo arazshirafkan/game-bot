@@ -306,7 +306,18 @@ function Hop({ run }: { run: Run }) {
   useEffect(() => {
     const hide = () => { if (document.hidden) stop(); };
     document.addEventListener('visibilitychange', hide);
-    return () => { document.removeEventListener('visibilitychange', hide); stop(); };
+    /* Pointer capture can be lost when the finger/mouse leaves the SVG or the page blurs.
+       Always flush the final Hop input batch on the window-level release as well. */
+    window.addEventListener('pointerup', stop, true);
+    window.addEventListener('pointercancel', stop, true);
+    window.addEventListener('blur', stop);
+    return () => {
+      document.removeEventListener('visibilitychange', hide);
+      window.removeEventListener('pointerup', stop, true);
+      window.removeEventListener('pointercancel', stop, true);
+      window.removeEventListener('blur', stop);
+      stop();
+    };
   }, []);
   /* A restored Hop run may already be over before this component starts its animation loop. */
   useEffect(() => { if (g.over) run.complete(); }, [g.over]);
