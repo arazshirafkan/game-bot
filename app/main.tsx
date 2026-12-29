@@ -13,6 +13,7 @@ import './styles/boards.css';
 import './styles/party.css';
 import './styles/solo.css';
 import './styles/premium.css';
+import './styles/premium-detail.css';
 import { render } from 'preact';
 
 /*
