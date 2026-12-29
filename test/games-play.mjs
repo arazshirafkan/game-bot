@@ -75,15 +75,17 @@ const visibleRegionPoint = async (locator) => locator.evaluate((el) => {
   for (let y = rect.top + 2; y < rect.bottom - 2; y += 2) {
     for (let x = rect.left + 2; x < rect.right - 2; x += 2) {
       const hit = document.elementFromPoint(x, y);
-      if (hit === el || el.contains(hit)) return { x: x - rect.left, y: y - rect.top };
+      if (hit === el || el.contains(hit)) return { x, y };
     }
   }
   throw new Error('No visible point found inside the selected map region');
 });
 const tapRegion = async (c, region) => {
-  const target = c.p.locator(`.region[data-r="${region}"]`);
+  const target = c.p.locator('.region[data-r="' + region + '"]');
   await target.waitFor({ state: 'visible' });
-  await target.click({ position: await visibleRegionPoint(target), force: true });
+  const point = await visibleRegionPoint(target);
+  console.log('[realm] tap region ' + region + ' at ' + Math.round(point.x) + ',' + Math.round(point.y));
+  await c.p.mouse.click(point.x, point.y);
 };
 
 /* The middle of a spot on the picture, in parts of its width and height. */
@@ -344,6 +346,7 @@ export const PLAY = {
   async realm(c) {
     let r = await myMove(c, '.region.can');
     const { at } = c.mod.auto(r.state, c.seat, Math.random);
+    c.realmTarget = at;
     await c.p.locator('.acts .btn').last().click();
     await c.p.locator(`.region[data-r="${at}"].can`).waitFor({ state: 'attached', timeout: 3000 });
     await made(c, 'place', () => tapRegion(c, at));
