@@ -51,7 +51,7 @@ export function readEnv(env = process.env) {
     const secretKey = need('BACKUP_S3_SECRET_ACCESS_KEY', 'the matching S3 secret key');
     const encryptionRaw = need('BACKUP_ENCRYPTION_KEY', 'a private 32-byte key encoded as 64 hexadecimal characters');
     const region = String(env.BACKUP_S3_REGION || 'auto').trim();
-    const prefix = String(env.BACKUP_S3_PREFIX || 'game-bot').trim().replace(/^\\/+|\\/+$/g, '');
+    const prefix = String(env.BACKUP_S3_PREFIX || 'game-bot').trim().replace(/^\/+|\/+$/g, '');
     let endpoint = '';
     try {
       const parsed = new URL(endpointRaw);
