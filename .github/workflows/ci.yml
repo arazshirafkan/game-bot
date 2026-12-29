@@ -54,13 +54,18 @@ jobs:
       # Website sign-in, Telegram WebApp, responsive/browser interaction and all board families.
       - run: npm run test:site
       - name: Run focused game interaction regressions
+        timeout-minutes: 12
         run: |
           GAME=gems node scripts/games-test.mjs
           GAME=bubble node scripts/games-test.mjs
           GAME=hearts,spades,shelem node scripts/games-test.mjs
           GAME=carrom node scripts/games-test.mjs
-      - run: npm run test:ui
-      - run: npm run test:games
+      - name: Run complete UI browser suite
+        timeout-minutes: 15
+        run: npm run test:ui
+      - name: Run complete game catalogue
+        timeout-minutes: 25
+        run: npm run test:games
         env:
           LANES: 4
       - name: Upload browser test evidence
