@@ -41,7 +41,7 @@ Automated coverage does not replace owner acceptance. It should still include at
 
 ## 5. Release decision
 
-- [x] Latest PR CI is green on commit `e21434c` (run [52483573954](https://github.com/arazshirafkan/game-bot/actions/runs/52483573954)).
+- [x] Latest full PR CI passed on commit `f3d6ebb40585bca41445fb318f7f14f5e3b08821` (run [52489469534](https://github.com/arazshirafkan/game-bot/actions/runs/52489469534)).
 - [ ] Owner has reviewed the CI report and completed the checks above.
 - [ ] Translation coverage is accurately stated in product copy.
 - [ ] Owner explicitly approves merging and deployment.
