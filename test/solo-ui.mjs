@@ -82,7 +82,6 @@ async function one(game, i) {
   await p.evaluate(([k, s]) => localStorage.setItem(k, s), [`solo:${game}`, JSON.stringify({ ...run, moves })]);
   clock.offset += 3600;
   await p.reload();
-  let hopImmediate = null;
   const persisted = game === 'hop' ? await saved(p, game) : null;
   if (game === 'hop') {
     assert.equal(persisted?.run, run.run, 'Hop fixture keeps the original run id before reload');
@@ -115,30 +114,9 @@ async function one(game, i) {
       assert.equal(restored?.moves.length, all.moves.length, 'Hop restores the complete deterministic move list');
       const restoredPhysics = await p.locator('.hop').evaluate((el) => ({ over: el.getAttribute('data-over'), tick: el.getAttribute('data-tick') }));
       assert.equal(restoredPhysics.over, 'true', `Hop client replay should restore game-over state (tick=${restoredPhysics.tick})`);
-      hopImmediate = await p.locator('.solo-hop').evaluate((el) => ({
-        ended: el.getAttribute('data-ended'),
-        runOver: el.getAttribute('data-run-over'),
-        final: Boolean(el.querySelector('.fu-final')),
-      }));
     }
   }
-  try {
-    await p.waitForSelector('.fu-final', { timeout: game === 'hop' ? 12000 : 40000 });
-  } catch (error) {
-    if (game === 'hop') {
-      const diagnostic = await p.evaluate(() => ({
-        over: document.querySelector('.hop')?.getAttribute('data-over'),
-        shellEnded: document.querySelector('.solo-hop')?.getAttribute('data-ended'),
-        shellRunOver: document.querySelector('.solo-hop')?.getAttribute('data-run-over'),
-        overlay: Boolean(document.querySelector('.overlay')),
-        final: Boolean(document.querySelector('.fu-final')),
-        soloText: document.querySelector('.solo-hop')?.textContent?.slice(-500) || '',
-        soloHtml: document.querySelector('.solo-hop')?.outerHTML?.slice(-1800) || '',
-      }));
-      console.error('[hop restore diagnostic] ' + JSON.stringify({ immediate: hopImmediate, later: diagnostic }));
-    }
-    throw error;
-  }
+  await p.waitForSelector('.fu-final', { timeout: game === 'hop' ? 12000 : 40000 });
   await p.waitForFunction(() => document.querySelectorAll('.sheet .btn').length === 2, null, { timeout: 6000 });
   assert.ok((await saved(p, game)).moves.length, 'the moves are still there');
   await p.locator('.sheet .btn').first().click();
