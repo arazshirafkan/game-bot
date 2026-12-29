@@ -59,6 +59,23 @@
   --font: 'Vazirmatn', 'Inter', system-ui, -apple-system, Tahoma, sans-serif;
 }
 
+/* Script-aware fallbacks: the operating system supplies glyphs outside the bundled Latin/Arabic faces. */
+:root:lang(zh), :root:lang(ja), :root:lang(ko) {
+  --font: system-ui, 'Noto Sans CJK SC', 'Noto Sans CJK JP', 'Noto Sans CJK KR', sans-serif;
+}
+:root:lang(hi), :root:lang(bn), :root:lang(pa), :root:lang(gu), :root:lang(mr), :root:lang(ne) {
+  --font: system-ui, 'Noto Sans Devanagari', 'Noto Sans Bengali', sans-serif;
+}
+:root:lang(ta), :root:lang(te), :root:lang(kn), :root:lang(ml) {
+  --font: system-ui, 'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans Kannada', sans-serif;
+}
+:root:lang(th), :root:lang(km), :root:lang(lo), :root:lang(my) {
+  --font: system-ui, 'Noto Sans Thai', 'Noto Sans Khmer', sans-serif;
+}
+:root:lang(he), :root:lang(yi) {
+  --font: system-ui, 'Noto Sans Hebrew', sans-serif;
+}
+
 :root[data-scheme='dark'] {
   --bg: var(--tg-theme-secondary-bg-color, #0f1020);
   --surface: var(--tg-theme-section-bg-color, var(--tg-theme-bg-color, #181a2e));
