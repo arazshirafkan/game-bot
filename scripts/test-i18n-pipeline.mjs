@@ -17,8 +17,15 @@ try {
   const template = JSON.parse(readFileSync(path, 'utf8'));
   for (const entry of Object.values(template.keys)) entry.translation = entry.source;
   writeFileSync(path, JSON.stringify(template, null, 2) + String.fromCharCode(10));
+  let englishCopyRejected = false;
+  try { run('scripts/apply-locale-template.mjs', [code, '--dry-run']); }
+  catch { englishCopyRejected = true; }
+  if (!englishCopyRejected) throw new Error('The locale importer accepted an English-copy dictionary.');
+
+  for (const entry of Object.values(template.keys)) entry.translation = '[ES] ' + entry.source;
+  writeFileSync(path, JSON.stringify(template, null, 2) + String.fromCharCode(10));
   run('scripts/apply-locale-template.mjs', [code, '--dry-run']);
-  console.log('Single-locale translation template export/import validation passed.');
+  console.log('Single-locale pipeline passed: English-copy rejection, key parity, placeholders and HTML structure.');
 
   // The batch exporter intentionally preserves existing files; remove this test fixture first.
   rmSync(path, { force: true });
