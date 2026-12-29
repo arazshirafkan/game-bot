@@ -26,7 +26,7 @@ async function made(c, name, act) {
     await wait(100);
   }
   const after = await c.room();
-  const detail = ['attack', 'place'].includes(name) ? `; before=${JSON.stringify({ ver: beforeRoom.ver, phase: beforeRoom.state?.phase, turn: beforeRoom.state?.turn, fresh: beforeRoom.state?.fresh, seat: c.seat, owner: beforeRoom.state?.owner, men: beforeRoom.state?.men })}; after=${JSON.stringify({ ver: after.ver, phase: after.state?.phase, turn: after.state?.turn, fresh: after.state?.fresh, owner: after.state?.owner, men: after.state?.men })}; dom=${JSON.stringify(await c.p.evaluate(() => ({ can: [...document.querySelectorAll('.region.can')].map((el) => el.getAttribute('data-r')), hint: document.querySelector('.turn-line')?.textContent, acts: document.querySelector('.acts')?.textContent }))) }` : '';
+  const detail = ['attack', 'place'].includes(name) ? `; target=${c.realmTarget}; before=${JSON.stringify({ ver: beforeRoom.ver, phase: beforeRoom.state?.phase, turn: beforeRoom.state?.turn, fresh: beforeRoom.state?.fresh, seat: c.seat, owner: beforeRoom.state?.owner, men: beforeRoom.state?.men })}; after=${JSON.stringify({ ver: after.ver, phase: after.state?.phase, turn: after.state?.turn, fresh: after.state?.fresh, owner: after.state?.owner, men: after.state?.men })}; dom=${JSON.stringify(await c.p.evaluate(() => ({ can: [...document.querySelectorAll('.region.can')].map((el) => el.getAttribute('data-r')), hint: document.querySelector('.turn-line')?.textContent, acts: document.querySelector('.acts')?.textContent }))) }` : '';
   throw new Error(`tapping "${name}" made no move${detail}`);
 }
 const primary = '.acts .btn.primary:not([disabled])';
@@ -84,7 +84,6 @@ const tapRegion = async (c, region) => {
   const target = c.p.locator('.region[data-r="' + region + '"]');
   await target.waitFor({ state: 'visible' });
   const point = await visibleRegionPoint(target);
-  console.log('[realm] tap region ' + region + ' at ' + Math.round(point.x) + ',' + Math.round(point.y));
   await c.p.mouse.click(point.x, point.y);
 };
 
