@@ -42,10 +42,11 @@ Automated coverage does not replace owner acceptance. It should still include at
 
 ## 5. Release decision
 
-- [x] PR head `9fff5bbc8cbe16d22b00ac9fc1455c2de416db31` passed all three CI jobs in run [52500813164](https://github.com/arazshirafkan/game-bot/actions/runs/52500813164): `test`, `browser` and `image`. The run includes npm tests (including the i18n template pipeline), server tests, build, site tests, WCAG 2.2 AA audit, focused interaction regressions, complete UI browser suite, all 63 catalogue games and Docker image build.
+- [x] Latest PR head `d0fb8b509e14401faaf3e24ceb359a635f3a4be6` passed all three CI jobs in run [52506616501](https://github.com/arazshirafkan/game-bot/actions/runs/52506616501): `test`, `browser` and `image`. The run includes npm tests (including the i18n template pipeline), server tests, build, site tests, WCAG 2.2 AA audit, focused interaction regressions, complete UI browser suite, all 63 catalogue games and Docker image build.
 - [x] CI evidence artifacts were uploaded for translation coverage, dependency audit and browser screenshots.
-- [ ] Review the six development-toolchain advisories (4 moderate, 2 high) in the dependency-audit artifact for the latest run; production dependency audit gate passed with no production vulnerabilities.
-- [ ] Owner has reviewed the CI report and completed the checks above.
+- [ ] Resolve the six development-toolchain advisories (4 moderate, 2 high) shown in `dependency-audit-160`. The report identifies the affected chain as `@preact/preset-vite` → `vite-prerender-plugin` → `node-html-parser` → `css-select` / `css-what` / `domutils`. Production dependency audit gate passed with no production vulnerabilities. Do not apply a forced major downgrade of `@preact/preset-vite` without compatibility tests.
+- [x] Latest CI run 160 completed successfully: all three jobs (`test`, `browser`, `image`) passed.
+- [ ] Owner has reviewed the CI report and completed the real-device, OAuth, backup-restore and two-account checks above.
 - [ ] Translation coverage is accurately stated in product copy.
 - [ ] Owner explicitly approves merging and deployment.
 
