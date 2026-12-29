@@ -64,5 +64,19 @@ export function playSolo(id, seed, rng, most = 1200) {
     if (SOLO.hop.play(g, move) === null) throw new Error('hop: deterministic completion chunk was rejected');
     moves.push(move);
   }
+  /* The steering loop's update expression advances one final physics tick after its
+     last recorded direction change. Replay the recorded input independently and include
+     that final tick only when the submitted move list does not yet reproduce game over. */
+  const verified = SOLO.hop.start(seed);
+  for (const move of moves) {
+    if (SOLO.hop.play(verified, move) === null) throw new Error('hop: replay rejected a generated move');
+  }
+  if (!verified.over) {
+    const to = Math.max(0, Math.min(H.STEPS, Math.round((verified.to / H.W) * H.STEPS)));
+    const tail = [1, to];
+    if (SOLO.hop.play(verified, tail) === null || !verified.over) throw new Error('hop: final recorded tick did not reproduce game over');
+    moves.push(tail);
+  }
+  if (!verified.over) throw new Error('hop: generated replay does not reach game over');
   return { g, moves };
 }
