@@ -11,6 +11,7 @@ import { createRoomFor, PLAY } from './games-play.mjs';
 import { browser, clock, E, errors, onTop, open, OUT, outcome, pageErrors, scenario, server, users, wait } from './ui-kit.mjs';
 import { PAYLOAD_LETTER } from '../tgcloud/lib/config.js';
 import { loadRoom, MODS, seatOf } from '../tgcloud/lib/rooms.js';
+import { seeded } from '../tgcloud/lib/games/util.js';
 
 const DIR = path.join(OUT, 'games');
 fs.mkdirSync(DIR, { recursive: true });
@@ -39,12 +40,19 @@ async function one(game, i) {
   assert.ok((await p.locator('.help-text').textContent()).length > 60, 'the rules are explained');
   await p.click('.sheet .btn.primary');
   clock.offset += 90; /* the wait before bots may fill the seats */
-  await api('roomAction', { room: id, action: 'bots' });
+  if (game === 'gems') {
+    /* Keep the human in seat 0 as the first player; otherwise a bot can chain a random opening before the test taps. */
+    const random = Math.random;
+    Math.random = seeded(3);
+    try { await api('roomAction', { room: id, action: 'bots' }); }
+    finally { Math.random = random; }
+  } else await api('roomAction', { room: id, action: 'bots' });
   await p.waitForSelector(`.room-${game}`, { timeout: 8000 });
   await wait(1200);
   await shot('1-start');
   const mod = MODS[game];
   const seat = seatOf(await loadRoom(id), user.id);
+  if (game === 'gems') assert.equal((await loadRoom(id)).state.turn, seat, 'the deterministic gem fixture gives the first turn to the human');
   const due = (r) => r.status === 'playing' && (mod.waiting ? mod.waiting(r.state) : [mod.turn(r.state)]).includes(seat);
   const tapped = [];
   let shots = 0;
