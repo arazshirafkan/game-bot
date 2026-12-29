@@ -38,7 +38,7 @@ const tap = async (c, code) => {
   await target.evaluate(async (el) => {
     await Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {})));
   });
-  await target.click({ position: { x: 8, y: 12 } });
+  await target.click({ position: { x: 8, y: 12 }, force: true });
 };
 const trick = async (c, n = 2) => {
   for (let k = 0; k < n; k += 1) {
