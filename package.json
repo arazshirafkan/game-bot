@@ -24,7 +24,9 @@
     "test:server": "node --no-warnings test/server.mjs",
     "test:site": "npm run build && node --no-warnings test/site.mjs",
     "import:cloud": "node --no-warnings --import ./server/sdk/register.mjs server/import-cloud.mjs",
-    "check:i18n": "node --no-warnings scripts/check-i18n.mjs"
+    "check:i18n": "node --no-warnings scripts/check-i18n.mjs",
+    "i18n:template": "node --no-warnings scripts/export-locale-template.mjs",
+    "i18n:apply": "node --no-warnings scripts/apply-locale-template.mjs"
   },
   "dependencies": {
     "preact": "^10.29.8"
