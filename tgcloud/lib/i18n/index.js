@@ -3,10 +3,8 @@
  * fills {placeholders}; unsupported locales fall back to English. Shared by the bot and Mini App.
  * No Intl: the platform's isolate doesn't have it.
  */
-import en from './en.js';
-import fa from './fa.js';
-import fr from './fr.js';
-import ru from './ru.js';
+import { DICTS } from './locales.js';
+const en = DICTS.en;
 export const LANGUAGE_CATALOG = Object.freeze([
   { code: 'en', nativeName: 'English', direction: 'ltr' },
   { code: 'es', nativeName: 'Español', direction: 'ltr' },
@@ -113,8 +111,8 @@ export const LANGUAGE_CATALOG = Object.freeze([
 const RTL_LANGUAGES = new Set(LANGUAGE_CATALOG.filter((language) => language.direction === 'rtl').map((language) => language.code));
 export const LANGUAGE_BY_CODE = Object.freeze(Object.fromEntries(LANGUAGE_CATALOG.map((language) => [language.code, language])));
 
-export const LANGS = ['en', 'fr', 'ru', 'fa'];
-const DICTS = { en, fr, ru, fa };
+export const LANGS = Object.freeze(Object.keys(DICTS));
+export { DICTS };
 
 export const isRtl = (lang) => {
   const parts = String(lang || '').trim().replace(/_/g, '-').split('-');
