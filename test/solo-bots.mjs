@@ -71,12 +71,17 @@ export function playSolo(id, seed, rng, most = 1200) {
   for (const move of moves) {
     if (SOLO.hop.play(verified, move) === null) throw new Error('hop: replay rejected a generated move');
   }
-  if (!verified.over) {
+  while (!verified.over && verified.tick < 60 * 60 * 20) {
+    /* The steering loop records a new target every six ticks, so it can leave up to
+       five physics ticks after its last recorded target. Replay the exact remaining
+       interval in legal chunks, preserving the last target, until it reaches the same end. */
+    const ticks = Math.min(7200, 60 * 60 * 20 - verified.tick);
     const to = Math.max(0, Math.min(H.STEPS, Math.round((verified.to / H.W) * H.STEPS)));
-    const tail = [1, to];
-    if (SOLO.hop.play(verified, tail) === null || !verified.over) throw new Error('hop: final recorded tick did not reproduce game over');
+    const tail = [ticks, to];
+    if (SOLO.hop.play(verified, tail) === null) throw new Error('hop: replay completion chunk was rejected');
     moves.push(tail);
   }
   if (!verified.over) throw new Error('hop: generated replay does not reach game over');
+  if (verified.score !== g.score) throw new Error(`hop: replay score ${verified.score} differs from simulated score ${g.score}`);
   return { g, moves };
 }
