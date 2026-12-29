@@ -2,6 +2,7 @@
 // Uses axe-core in Chromium; failing screens and a compact violation report are retained as CI evidence.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,6 +35,11 @@ await page.route(`${ORIGIN}/__axe/axe.min.js`, (route) => route.fulfill({
   body: fs.readFileSync(axePath, 'utf8'),
 }));
 const failures = [];
+await page.route(ORIGIN + '/__test/axe.min.js', (route) => route.fulfill({
+  status: 200,
+  contentType: 'application/javascript',
+  body: fs.readFileSync(axePath),
+}));
 
 async function audit(label) {
   /* Navigation replaces the document and clears injected scripts; check the current page each time. */
