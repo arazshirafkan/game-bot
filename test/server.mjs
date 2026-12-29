@@ -132,6 +132,8 @@ await scenario('the site: page, assets, headers, 404 and no way out of the folde
   const home = await b.get('/');
   assert.equal(home.status, 200);
   assert.match(home.headers['content-security-policy'], /frame-ancestors 'self' https:\/\/web\.telegram\.org/);
+  assert.equal(home.headers['strict-transport-security'], 'max-age=31536000');
+  assert.equal(home.headers['permissions-policy'], 'camera=(), microphone=(), geolocation=()');
   assert.equal(home.headers['cache-control'], 'no-cache');
   const js = /src="(\/assets\/[^"]+\.js)"/.exec(home.text)[1];
   const asset = await b.get(js, { 'accept-encoding': 'gzip' });
@@ -192,7 +194,7 @@ await scenario('Google\'s answer is only accepted once, from the same browser, f
   assert.equal((await b.get(url.replace(/state=[^&]+/, 'state=AAAA'))).status, 400, 'an unknown state');
   assert.equal((await b.get(url)).headers.location, '/');
   assert.equal((await b.get(url)).status, 400, 'the same answer again');
-  for (const [claims, what] of [[{ aud: 'someone-else' }, 'another client'], [{ nonce: 'x' }, 'another nonce'], [{ iss: 'https://evil.test' }, 'another issuer'], [{ exp: 1000 }, 'expired'], [{ email_verified: false }, 'unverified e-mail']]) {
+  for (const [claims, what] of [[{ badSignature: true }, 'forged signature'], [{ aud: 'someone-else' }, 'another client'], [{ nonce: 'x' }, 'another nonce'], [{ iss: 'https://evil.test' }, 'another issuer'], [{ exp: 1000 }, 'expired'], [{ email_verified: false }, 'unverified e-mail']]) {
     Object.assign(google.tamper, claims);
     const c = browser();
     const r = await c.google('zoe');
@@ -361,7 +363,11 @@ await scenario('stops cleanly, keeps everything over a restart, and makes a dail
   assert.equal((await S.start()).ok, true);
   assert.equal((await ali.call('boot')).me.id, TG.ali.id, 'still signed in');
   assert.equal(mock.state.updates.length, 0, 'no update is handled twice');
+  assert.equal(fs.statSync(path.join(S.dir, 'data')).mode & 0o777, 0o700, 'database directory is private');
+  assert.equal(fs.statSync(path.join(S.dir, 'data', 'game.db')).mode & 0o777, 0o600, 'database file is private');
+  assert.equal(fs.statSync(path.join(S.dir, 'data', 'backup')).mode & 0o777, 0o700, 'backup directory is private');
   const copies = fs.readdirSync(path.join(S.dir, 'data', 'backup'));
+  assert.equal(fs.statSync(path.join(S.dir, 'data', 'backup', copies[0])).mode & 0o777, 0o600, 'backup file is private');
   assert.equal(copies.length, 1);
   const c = new DatabaseSync(path.join(S.dir, 'data', 'backup', copies[0]));
   assert.ok(c.prepare('SELECT count(*) AS n FROM sqlite_master').get().n > 10);
@@ -421,11 +427,15 @@ await scenario('refuses to start with missing or unsafe settings', async () => {
   const bad = await S.start({ GOOGLE_CLIENT_ID: '', PUBLIC_URL: 'http://games.test', BOT_TOKEN: 'nonsense' });
   assert.deepEqual(bad, { ok: false, code: 1 });
   for (const re of [/GOOGLE_CLIENT_ID is missing/, /PUBLIC_URL must start with https/, /BOT_TOKEN does not look like/]) assert.match(S.output(), re);
-  await S.start();
+  const restarted = await S.start();
+  assert.equal(restarted.ok, true, S.output());
 });
 
 const code = await S.close();
-if (code !== 0) results.push(false);
+if (code !== 0) {
+  results.push(false);
+  console.log(`✘ server exited with code ${code} during cleanup:\n${S.output()}`);
+}
 const errors = S.output().split('\n').filter((l) => / ERROR /.test(l) && !/Google: |still runs at|GOOGLE_CLIENT_ID|PUBLIC_URL|BOT_TOKEN/.test(l));
 if (errors.length) {
   results.push(false);

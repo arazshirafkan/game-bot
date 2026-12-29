@@ -2,31 +2,102 @@ name: Tests
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, feat/premium-ui-standalone-overhaul]
 
 permissions:
   contents: read
 
+concurrency:
+  group: game-bot-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      # platform rules, the games' rules, the bot and the endpoints
+      - name: Gate production dependencies and report development advisories
+        run: |
+          npm audit --omit=dev --audit-level=high
+
+          npm audit --json > /tmp/npm-audit.json || true
+          node -e "const a=require('/tmp/npm-audit.json'); for (const [name,v] of Object.entries(a.vulnerabilities || {})) console.log(JSON.stringify({name,severity:v.severity,range:v.range,fixAvailable:v.fixAvailable,via:v.via.map(x => typeof x === 'string' ? x : {title:x.title,url:x.url,range:x.range})}));"
+      # Platform rules, game rules, bot endpoints and the platform-boundary regression.
       - run: npm test
-      # the build, then the own server as a real process: website, Google sign-in, long polling
+      - run: npm run i18n:report
+      - name: Upload translation coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: i18n-coverage-${{ github.run_number }}
+          path: test/output/reports/i18n-coverage.*
+          if-no-files-found: ignore
+          retention-days: 30
+      # The build, then the own server as a real process: website, Google sign-in and Telegram.
       - run: npm run build
       - run: npm run test:server
+      - name: Upload dependency audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit-${{ github.run_number }}
+          path: /tmp/npm-audit.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save playwright axe-core
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      # Website sign-in, Telegram WebApp, responsive/browser interaction and all board families.
+      - run: npm run test:site
+      - name: Run WCAG 2.2 AA accessibility audit
+        timeout-minutes: 8
+        run: npm run test:a11y
+      - name: Run focused game interaction regressions
+        timeout-minutes: 12
+        run: |
+          GAME=gems node scripts/games-test.mjs
+          GAME=hop node scripts/games-test.mjs
+          GAME=realm node scripts/games-test.mjs
+          GAME=bubble node scripts/games-test.mjs
+          GAME=hearts,spades,shelem node scripts/games-test.mjs
+          GAME=carrom node scripts/games-test.mjs
+      - name: Run complete UI browser suite
+        timeout-minutes: 15
+        run: npm run test:ui
+      - name: Run complete game catalogue
+        timeout-minutes: 25
+        run: npm run test:games
+        env:
+          LANES: 4
+      - name: Upload browser test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-evidence-${{ github.run_number }}
+          path: test/output/
+          if-no-files-found: ignore
+          retention-days: 14
 
   image:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: docker build .

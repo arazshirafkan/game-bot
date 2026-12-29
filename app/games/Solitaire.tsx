@@ -71,7 +71,9 @@ function useRun(game: string) {
         if (s.moves.every((m) => RULES[game].play(g, m) !== null)) {
           Object.assign(ref.current, { g, saved: s });
           setId(s.run);
-          if (g.over) finish(0);
+          /* A saved completed run must reveal its result immediately after restore. Do not route
+             this through a zero-delay timer: browser throttling/background restore can defer it. */
+          if (g.over) { setOver(true); submit(); }
           return () => window.clearTimeout(ref.current.timer);
         }
       }
@@ -201,7 +203,7 @@ function Bubbles({ run }: { run: Run }) {
   return (
     <>
       <div class="fu-head"><Stat k="fu_score" v={n(g.score)} /><Stat k="bubble_row" v={<span class="pips">{Array.from({ length: allowed(g) }, (_, i) => <i key={i} class={i < g.miss ? 'off' : ''} />)}</span>} soft /></div>
-      <svg ref={svg} class="bubbles" viewBox={`0 0 20 ${TALL}`} onPointerDown={(e) => { if (e.isPrimary) { svg.current!.setPointerCapture(e.pointerId); if (!shot && !g.over) setAim(angle(e)); } }} onPointerMove={move} onPointerUp={(e) => shoot(aim ? angle(e) : 0)} onPointerCancel={() => setAim(0)}>
+      <svg ref={svg} class="bubbles" aria-busy={!!shot} viewBox={`0 0 20 ${TALL}`} onPointerDown={(e) => { if (e.isPrimary) { svg.current!.setPointerCapture(e.pointerId); if (!shot && !g.over) setAim(angle(e)); } }} onPointerMove={move} onPointerUp={(e) => { if ((e.target as Element).closest('.next')) { setAim(0); return; } shoot(angle(e)); }} onPointerCancel={() => setAim(0)}>
         <line x1="0" x2="20" y1={(B.STEP * (B.ROWS - 1)) / S} y2={(B.STEP * (B.ROWS - 1)) / S} class="limit" />
         {way && <polyline class="aim" points={way.path.map((p) => `${p[0] / S},${p[1] / S}`).join(' ')} />}
         {way && <circle class="aim-end" cx={way.path[way.path.length - 1][0] / S} cy={way.path[way.path.length - 1][1] / S} r="0.9" />}
@@ -304,7 +306,18 @@ function Hop({ run }: { run: Run }) {
   useEffect(() => {
     const hide = () => { if (document.hidden) stop(); };
     document.addEventListener('visibilitychange', hide);
-    return () => { document.removeEventListener('visibilitychange', hide); stop(); };
+    /* Pointer capture can be lost when the finger/mouse leaves the SVG or the page blurs.
+       Always flush the final Hop input batch on the window-level release as well. */
+    window.addEventListener('pointerup', stop, true);
+    window.addEventListener('pointercancel', stop, true);
+    window.addEventListener('blur', stop);
+    return () => {
+      document.removeEventListener('visibilitychange', hide);
+      window.removeEventListener('pointerup', stop, true);
+      window.removeEventListener('pointercancel', stop, true);
+      window.removeEventListener('blur', stop);
+      stop();
+    };
   }, []);
   const at = (e: PointerEvent) => {
     const b = pad.current!.getBoundingClientRect();
@@ -315,7 +328,7 @@ function Hop({ run }: { run: Run }) {
   return (
     <>
       <div class="fu-head"><Stat k="fu_score" v={n(g.score)} /><Stat k="hop_ledge" v={n(g.best)} /><Stat k="hop_stars" v={<>⭐ {n(g.stars)}</>} soft /></div>
-      <svg ref={pad} class={`hop${on ? ' on' : ''}`} viewBox={`0 0 1000 ${VIEW}`} style={{ '--sky': (g.best * 2) % 360 } as any} onPointerDown={(e) => { pad.current!.setPointerCapture(e.pointerId); at(e); start(); }} onPointerMove={at}>
+      <svg ref={pad} data-over={g.over ? 'true' : 'false'} data-tick={g.tick} class={`hop${on ? ' on' : ''}`} viewBox={`0 0 1000 ${VIEW}`} style={{ '--sky': (g.best * 2) % 360 } as any} onPointerDown={(e) => { pad.current!.setPointerCapture(e.pointerId); at(e); start(); }} onPointerMove={at}>
         {Array.from({ length: 16 }, (_, i) => { const y = ((i * 211 + g.cam / 30) % (VIEW + 60)) - 30; return <circle key={i} cx={(i * 337) % 1000} cy={y} r={3 + (i % 4) * 2} fill="#fff" opacity={0.15 + (i % 3) * 0.1} />; })}
         {(g.ledges as any[]).filter((l) => !l.gone || g.tick - l.gone < 14).map((l) => {
           const x = ledgeX(l, g.tick) / 10;
@@ -395,12 +408,15 @@ const GAME: Record<string, (p: { run: Run }) => any> = { tiles: Tiles, bubble: B
 export default function Solitaire({ game }: { game: string }) {
   const { run, over, result, failed, submit, fresh } = useRun(game);
   const Game = GAME[game];
-  if (!run.id && !over) return <div class="center-screen"><Spinner /></div>;
+  /* The deterministic game state is authoritative. Deriving completion from it also covers a
+     completed run restored from localStorage before the async submit result has arrived. */
+  const ended = over || Boolean(run.g?.over);
+  if (!run.id && !ended) return <div class="center-screen"><Spinner /></div>;
   return (
     <div class={`solo screen-in solo-${game}`}>
       <Game key={run.id} run={run} />
       <p class="hint center">{t(`how_${game}`)}</p>
-      {over && (
+      {ended && (
         <Overlay>
           <div class="result-emoji"><GameArt game={game} size={84} /></div>
           <h1>{t(`over_${game}`)}</h1>

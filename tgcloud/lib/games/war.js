@@ -366,6 +366,7 @@ export const SPIRITS = {
   echo: { c: 'e', need: 8 },
 };
 const HP = 60;
+const MAX_CHAIN = 3; /* stop one cascade from consuming an entire opponent's health bar */
 /* cells in rows or columns of three and more, and the longest */
 function lines(b) {
   const out = new Set();
@@ -429,7 +430,7 @@ export const gems = rules({
   HP,
   create(_opts, rng = Math.random) {
     const team = () => shuffle(Array.from(COLOURS), rng).slice(0, 3).map((c) => { const l = Object.keys(SPIRITS).filter((k) => SPIRITS[k].c === c); return { id: l[randInt(l.length, rng)], charge: 0 }; });
-    const s = { active: [0, 1], board: freshGems(rng).join(''), teams: [team(), team()], pts: [HP, HP], shield: [0, 0], poison: [0, 0], turns: 0, turn: randInt(2, rng), w: null, log: [], seq: 0 };
+    const s = { active: [0, 1], board: freshGems(rng).join(''), teams: [team(), team()], pts: [HP, HP], shield: [0, 0], poison: [0, 0], turns: 0, chain: 0, turn: randInt(2, rng), w: null, log: [], seq: 0 };
     logEvent(s, { type: 'start', seat: s.turn });
     return s;
   },
@@ -438,6 +439,7 @@ export const gems = rules({
     if (seat !== state.turn) return { error: 'NOT_YOUR_TURN' };
     const s = clone(state);
     const foe = 1 - seat;
+    s.chain = (s.chain || 0) + 1;
     const charge = (got) => { for (const p of s.teams[seat]) p.charge = Math.min(SPIRITS[p.id].need, p.charge + (got[SPIRITS[p.id].c] || 0)); };
     let again = false;
     if (a?.type === 'swap' && int(a.a, 0, S * S - 1) && int(a.b, 0, S * S - 1)) {
@@ -493,8 +495,10 @@ export const gems = rules({
       s.board = freshGems(rng).join('');
       logEvent(s, { type: 'mix', board: s.board });
     }
-    if (again) return { state: s };
-    if (s.extra) { s.extra = 0; return { state: s }; }
+    if (again && s.chain < MAX_CHAIN) return { state: s };
+    if (s.extra && s.chain < MAX_CHAIN) { s.extra = 0; return { state: s }; }
+    s.extra = 0;
+    s.chain = 0;
     s.turns += 1;
     s.turn = foe;
     if (s.poison[foe]) {

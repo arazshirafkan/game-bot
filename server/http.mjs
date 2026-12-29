@@ -124,8 +124,11 @@ export function createServer({ settings, endpoints, site, botUrl = () => '', log
   const ipOf = (req) => (settings.trustProxy && String(req.headers['x-forwarded-for'] || '').split(',').pop().trim()) || req.socket.remoteAddress || '';
   const langOf = (req, url) => pickPageLang(url.searchParams.get('lang') || pickLang(String(req.headers['accept-language'] || '').split(',')[0]));
 
+  const securityHeaders = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'permissions-policy': 'camera=(), microphone=(), geolocation=()' };
+  if (secure) securityHeaders['strict-transport-security'] = 'max-age=31536000';
+
   function send(res, status, headers, body) {
-    res.writeHead(status, { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'content-length': Buffer.byteLength(body), ...headers });
+    res.writeHead(status, { ...securityHeaders, 'content-length': Buffer.byteLength(body), ...headers });
     res.end(body);
   }
   const json = (res, status, data, headers = {}) => send(res, status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers }, JSON.stringify(data));
@@ -281,7 +284,7 @@ export function createServer({ settings, endpoints, site, botUrl = () => '', log
     const gz = f.gz && /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
     const body = gz ? f.gz : f.body;
     res.writeHead(200, {
-      'content-type': f.type, 'cache-control': f.cache, 'content-length': body.length, 'x-content-type-options': 'nosniff', vary: 'accept-encoding',
+      ...securityHeaders, 'content-type': f.type, 'cache-control': f.cache, 'content-length': body.length, vary: 'accept-encoding',
       ...(gz ? { 'content-encoding': 'gzip' } : {}),
       ...(f.type.startsWith('text/html') ? { 'content-security-policy': APP_CSP, 'referrer-policy': 'no-referrer' } : {}),
     });

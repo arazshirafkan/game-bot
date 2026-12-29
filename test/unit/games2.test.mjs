@@ -9,6 +9,7 @@ import * as reversi from '../../tgcloud/lib/games/reversi.js';
 import * as rps from '../../tgcloud/lib/games/rps.js';
 import * as ttt from '../../tgcloud/lib/games/tictactoe.js';
 import { seeded } from '../../tgcloud/lib/games/util.js';
+import { gems, SPIRITS } from '../../tgcloud/lib/games/war.js';
 
 const sq = (name) => (8 - Number(name[1])) * 8 + (name.charCodeAt(0) - 97);
 /** Plays moves like "e2e4" (and "e7e8q") in turn; every one must be accepted. */
@@ -299,13 +300,31 @@ test('ttt: the bot wins when it can and blocks when it must', () => {
 // ---------- strings ----------
 
 test('i18n: every language has every key, and no string breaks Telegram HTML (a bare &, < or >)', async () => {
-  const en = (await import('../../tgcloud/lib/i18n/en.js')).default;
-  for (const lang of ['en', 'fa', 'fr', 'ru']) {
-    const dict = (await import(`../../tgcloud/lib/i18n/${lang}.js`)).default;
+  const { DICTS, LANGS } = await import('../../tgcloud/lib/i18n/index.js');
+  const en = DICTS.en;
+  for (const lang of LANGS) {
+    const dict = DICTS[lang];
     assert.deepEqual(Object.keys(en).filter((k) => !(k in dict)), [], `${lang} lacks keys`);
     for (const [key, value] of Object.entries(dict)) {
       const rest = value.replace(/<\/?(b|i|code)>/g, '');
       assert.ok(!/[<>&]/.test(rest), `${lang}.${key} has a character that must be escaped in HTML: ${value}`);
     }
   }
+});
+
+
+test('Gem Duel caps consecutive bonus actions at three', () => {
+  const state = gems.create({}, seeded(3));
+  const seat = state.turn;
+  state.teams[seat][0] = { id: 'moss', charge: SPIRITS.moss.need };
+  let current = state;
+  for (let i = 0; i < 3; i += 1) {
+    current.teams[seat][0].charge = SPIRITS.moss.need;
+    const result = gems.act(current, seat, { type: 'spirit', i: 0 }, seeded(i + 1));
+    assert.equal(result.error, undefined);
+    current = result.state;
+    if (i < 2) assert.equal(current.turn, seat, 'bonus actions should keep the same player before the cap');
+  }
+  assert.equal(current.turn, 1 - seat, 'the opponent should receive the turn after three consecutive actions');
+  assert.equal(current.chain, 0, 'the bonus chain resets when the turn changes');
 });

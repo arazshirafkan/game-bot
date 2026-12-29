@@ -18,13 +18,16 @@ async function myMove(c, ready, ms = 30000) {
 }
 /* Runs `act`, then checks that the room moved on: the tap was a move. */
 async function made(c, name, act) {
-  const before = (await c.room()).ver;
+  const beforeRoom = await c.room();
+  const before = beforeRoom.ver;
   await act();
   for (let i = 0; i < 40; i += 1) {
     if ((await c.room()).ver > before) { c.tapped.push(name); return; }
     await wait(100);
   }
-  throw new Error(`tapping "${name}" made no move`);
+  const after = await c.room();
+  const detail = ['attack', 'place'].includes(name) ? `; target=${c.realmTarget}; before=${JSON.stringify({ ver: beforeRoom.ver, phase: beforeRoom.state?.phase, turn: beforeRoom.state?.turn, fresh: beforeRoom.state?.fresh, seat: c.seat, owner: beforeRoom.state?.owner, men: beforeRoom.state?.men })}; after=${JSON.stringify({ ver: after.ver, phase: after.state?.phase, turn: after.state?.turn, fresh: after.state?.fresh, owner: after.state?.owner, men: after.state?.men })}; dom=${JSON.stringify(await c.p.evaluate(() => ({ can: [...document.querySelectorAll('.region.can')].map((el) => el.getAttribute('data-r')), hint: document.querySelector('.turn-line')?.textContent, acts: document.querySelector('.acts')?.textContent }))) }` : '';
+  throw new Error(`tapping "${name}" made no move${detail}`);
 }
 const primary = '.acts .btn.primary:not([disabled])';
 const card = (c, i) => c.p.locator('.hand .pcard').nth(i);
@@ -32,7 +35,25 @@ const card = (c, i) => c.p.locator('.hand .pcard').nth(i);
 const RANK = { 14: 'A', 13: 'K', 12: 'Q', 11: 'J' };
 const SUIT = { S: '♠', H: '♥', D: '♦', C: '♣' };
 const find = (c, code, spanish) => c.p.locator('.hand .pcard').filter({ hasText: spanish ? code.slice(1) : `${RANK[code.slice(1)] || code.slice(1)}${SUIT[code[0]]}` }).first();
-const tap = async (c, code) => find(c, code).click({ position: { x: 8, y: 12 } });
+const visibleCardPoint = async (locator) => locator.evaluate((el) => {
+  const rect = el.getBoundingClientRect();
+  for (let y = rect.top + 3; y < rect.bottom - 3; y += 3) {
+    for (let x = rect.left + 3; x < rect.right - 3; x += 3) {
+      const hit = document.elementFromPoint(x, y);
+      if (hit === el || el.contains(hit)) return { x: x - rect.left, y: y - rect.top };
+    }
+  }
+  return { x: Math.min(8, rect.width / 2), y: rect.height / 2 };
+});
+
+const tap = async (c, code) => {
+  const target = find(c, code);
+  await target.waitFor({ state: 'visible' });
+  await target.evaluate(async (el) => {
+    await Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {})));
+  });
+  await target.click({ position: await visibleCardPoint(target), force: true });
+};
 const trick = async (c, n = 2) => {
   for (let k = 0; k < n; k += 1) {
     const r = await myMove(c, '.your-turn');
@@ -47,14 +68,44 @@ const choose = async (c, cards, name) => {
   await made(c, name, () => c.p.click(primary));
 };
 
+/* A visible point inside an SVG region. Its group can span several disconnected hexes,
+   so Playwright's default bounding-box centre can land in the sea or on another region. */
+const visibleRegionPoint = async (locator) => locator.evaluate((el) => {
+  const rect = el.getBoundingClientRect();
+  for (let y = rect.top + 2; y < rect.bottom - 2; y += 2) {
+    for (let x = rect.left + 2; x < rect.right - 2; x += 2) {
+      const hit = document.elementFromPoint(x, y);
+      if (hit === el || el.contains(hit)) return { x, y };
+    }
+  }
+  throw new Error('No visible point found inside the selected map region');
+});
+const tapRegion = async (c, region) => {
+  const target = c.p.locator('.region[data-r="' + region + '"]');
+  await target.waitFor({ state: 'visible' });
+  const point = await visibleRegionPoint(target);
+  await c.p.mouse.click(point.x, point.y);
+};
+
 /* The middle of a spot on the picture, in parts of its width and height. */
 const spot = async (c, x, y) => { const b = await c.p.locator('.scene').boundingBox(); return [b.x + b.width * x, b.y + b.height * y]; };
 /* Aims by touching the picture, then shoots with the button. */
-const aimed = (x, y) => async (c) => {
+const aimed = (x, y, chooseCarromPosition = false) => async (c) => {
   for (let k = 0; k < 2; k += 1) {
-    if (!(await myMove(c, '.scene.live'))) return;
+    const r = await myMove(c, '.scene.live');
+    if (!r) return;
     const place = c.p.locator('.acts.row > .btn'); /* pool: the white ball in hand */
     if (!(await c.p.locator('.trigger').count())) await place.click();
+    if (chooseCarromPosition) {
+      const position = Array.from({ length: 31 }, (_, i) => 20 + i * 2).find((value) => c.mod.free(r.state, value, c.seat));
+      if (position == null) throw new Error('Carrom has no free striker position on the baseline');
+      await c.p.locator('.trigger input[type="range"]').first().evaluate((el, value) => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+        setter.call(el, String(value));
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      }, position);
+      await wait(100);
+    }
     await c.p.mouse.click(...(await spot(c, x, y)));
     await wait(150);
     if (!k) await c.shot('1b-aim');
@@ -130,7 +181,20 @@ export const PLAY = {
     for (let k = 0; k < 2; k += 1) {
       const r = await myMove(c, '.acts .btn');
       if (!r) return;
+      /* Bluff replays the previous player's move for 500 ms. Wait for that
+         animation to finish before selecting a card, or the hand can ignore
+         the click while the action row is still transitioning. */
+      await wait(600);
+      /* If the previous player emptied their hand, the rules require a pass
+         to let that unchallenged play win. There is no card/action-primary
+         in this state, so exercise the pass control instead of waiting for
+         a button that cannot exist. */
+      if (r.state.last && !r.state.hands[r.state.last.seat].length) {
+        await made(c, 'pass', () => c.p.locator('.acts .btn').first().click());
+        continue;
+      }
       await tap(c, r.state.hands[c.seat][0]);
+      await c.p.locator(primary).waitFor({ state: 'visible', timeout: 5000 });
       await made(c, 'lay', () => c.p.click(primary));
     }
   },
@@ -183,7 +247,7 @@ export const PLAY = {
     if (await myMove(c, '.acts .btn')) await made(c, 'call', () => c.p.locator('.acts .btn:not(.primary)').last().click());
   },
   pool: aimed(0.45, 0.3),
-  carrom: aimed(0.5, 0.5),
+  carrom: aimed(0.5, 0.5, true),
   slide: aimed(0.5, 0.25),
   bowling: aimed(0.52, 0.3),
   golf: aimed(0.5, 0.3),
@@ -294,15 +358,20 @@ export const PLAY = {
   async realm(c) {
     let r = await myMove(c, '.region.can');
     const { at } = c.mod.auto(r.state, c.seat, Math.random);
+    c.realmTarget = at;
     await c.p.locator('.acts .btn').last().click();
-    await made(c, 'place', () => c.p.locator(`.region[data-r="${at}"]`).click({ force: true }));
+    await c.p.locator(`.region[data-r="${at}"].can`).waitFor({ state: 'attached', timeout: 3000 });
+    await made(c, 'place', () => tapRegion(c, at));
     r = await myMove(c, '.acts .btn');
-    let a = c.mod.auto(r.state, c.seat, () => 0.1);
+    const a = c.mod.auto(r.state, c.seat, () => 0.1);
     if (a.type === 'attack') {
-      await c.p.locator(`.troops`).first().waitFor();
-      await c.p.locator(`.region[data-r="${a.from}"]`).click({ force: true });
+      const source = c.p.locator(`.region[data-r="${a.from}"]`);
+      await tapRegion(c, a.from);
+      /* Wait for the UI to mark the legal adjacent targets before clicking one. */
+      await c.p.locator(`.region[data-r="${a.from}"].can`).waitFor({ state: 'attached', timeout: 3000 });
+      await c.p.locator(`.region[data-r="${a.to}"].can`).waitFor({ state: 'attached', timeout: 3000 });
       await c.shot('1b-attack');
-      await made(c, 'attack', () => c.p.locator(`.region[data-r="${a.to}"]`).click({ force: true }));
+      await made(c, 'attack', () => tapRegion(c, a.to));
     }
     if (await myMove(c, '.acts .btn')) await made(c, 'end', () => c.p.click(primary));
   },
@@ -318,7 +387,7 @@ export const PLAY = {
   async gems(c) {
     for (let k = 0; k < 2; k += 1) {
       const r = await myMove(c, '.gems.live');
-      if (!r) return;
+      if (!r) throw new Error('Gem Duel ended before the human could move: ' + JSON.stringify(await c.room()));
       const { swaps } = await import('../tgcloud/lib/games/war.js');
       const [a, b] = swaps(Array.from(r.state.board))[0];
       await c.p.locator(`.gems [data-c="${a}"]`).click({ force: true });

@@ -53,5 +53,35 @@ export function playSolo(id, seed, rng, most = 1200) {
     g.to = Math.floor((to * H.W) / H.STEPS);
     last = g.tick;
   }
+  /* A hop replay is capped at 6,000 input moves. Keep the steering phase compact, then
+     let the deterministic physics run in legal 7,200-tick chunks until the fall or the
+     game's 20-minute hard limit. This produces a completed replay without CI wall-clock input. */
+  while (!g.over) {
+    const ticks = Math.min(7200, 60 * 60 * 20 - g.tick);
+    if (ticks <= 0) break;
+    const to = Math.max(0, Math.min(H.STEPS, Math.round((g.to / H.W) * H.STEPS)));
+    const move = [ticks, to];
+    if (SOLO.hop.play(g, move) === null) throw new Error('hop: deterministic completion chunk was rejected');
+    moves.push(move);
+  }
+  /* The steering loop's update expression advances one final physics tick after its
+     last recorded direction change. Replay the recorded input independently and include
+     that final tick only when the submitted move list does not yet reproduce game over. */
+  const verified = SOLO.hop.start(seed);
+  for (const move of moves) {
+    if (SOLO.hop.play(verified, move) === null) throw new Error('hop: replay rejected a generated move');
+  }
+  while (!verified.over && verified.tick < 60 * 60 * 20) {
+    /* The steering loop records a new target every six ticks, so it can leave up to
+       five physics ticks after its last recorded target. Replay the exact remaining
+       interval in legal chunks, preserving the last target, until it reaches the same end. */
+    const ticks = Math.min(7200, 60 * 60 * 20 - verified.tick);
+    const to = Math.max(0, Math.min(H.STEPS, Math.round((verified.to / H.W) * H.STEPS)));
+    const tail = [ticks, to];
+    if (SOLO.hop.play(verified, tail) === null) throw new Error('hop: replay completion chunk was rejected');
+    moves.push(tail);
+  }
+  if (!verified.over) throw new Error('hop: generated replay does not reach game over');
+  if (verified.score !== g.score) throw new Error(`hop: replay score ${verified.score} differs from simulated score ${g.score}`);
   return { g, moves };
 }

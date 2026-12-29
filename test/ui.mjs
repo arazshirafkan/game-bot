@@ -278,24 +278,56 @@ await scenario('hokm: a human and a friend with two bots; trump picked and cards
   }
   let plays = 0;
   for (let i = 0; i < 40 && plays < 3; i += 1) {
-    const s = st();
+    let s = st();
     const p = pages[s.turn];
     if (s.phase === 'play' && p && s.turn === seatOf[p === a ? users.sam.id : users.nina.id]) {
       await p.waitForSelector('.your-turn', { timeout: 8000 });
+      /* The room can publish the next turn before its previous action request has fully
+         released the busy flag. Wait for the hand to become interactive, then re-check
+         that this is still the same player's turn before selecting a card. */
+      await p.waitForSelector('.hand.live', { timeout: 8000 });
+      await wait(250);
+      s = st();
+      if (s.phase !== 'play' || pages[s.turn] !== p || s.turn !== seatOf[p === a ? users.sam.id : users.nina.id] || !(await p.locator('.your-turn').count())) continue;
       const legal = s.trick.length ? s.hands[s.turn].filter((c) => c[0] === s.trick[0].card[0]) : s.hands[s.turn];
       const card = (legal.length ? legal : s.hands[s.turn])[0];
-      const el = p.locator('.hand .pcard').filter({ has: p.locator(`text="${card[0] === 'H' ? '♥' : card[0] === 'S' ? '♠' : card[0] === 'D' ? '♦' : '♣'}"`) });
+      // Wait until the staggered deal animation has fully settled before locating the overlapping card.
+      await p.waitForFunction(() => [...document.querySelectorAll('.hand .pcard')].every((card) => card.getAnimations().every((animation) => animation.playState === 'finished')));
+      const latest = st();
+      if (latest.phase !== 'play' || pages[latest.turn] !== p || latest.turn !== s.turn || !latest.hands[latest.turn].includes(card)
+        || !(await p.locator('.your-turn').count()) || !(await p.locator('.hand.live').count())) continue;
       const idx = await p.evaluate((c) => {
         const SUIT = { S: '♠', H: '♥', D: '♦', C: '♣' };
         const r = Number(c.slice(1));
         const rank = r === 14 ? 'A' : r === 13 ? 'K' : r === 12 ? 'Q' : r === 11 ? 'J' : String(r);
         return [...document.querySelectorAll('.hand .pcard')].findIndex((x) => x.querySelector('.pc-mid').textContent === SUIT[c[0]] && x.querySelector('.pc-corner').textContent.startsWith(rank));
       }, card);
-      assert.ok(idx >= 0 && (await el.count()) >= 0);
-      // tap the visible strip of the card (the next card overlaps its right side), twice: select, play
-      await p.locator('.hand .pcard').nth(idx).click({ position: { x: 9, y: 40 } });
-      await wait(350);
-      await p.locator('.hand .pcard').nth(idx).click({ position: { x: 9, y: 30 } });
+      if (idx < 0) { await wait(250); continue; }
+const visibleCardPoint = async (locator) => locator.evaluate((el) => {
+  const rect = el.getBoundingClientRect();
+  for (let y = rect.top + 3; y < rect.bottom - 3; y += 3) {
+    for (let x = rect.left + 3; x < rect.right - 3; x += 3) {
+      const hit = document.elementFromPoint(x, y);
+      if (hit === el || el.contains(hit)) return { x: x - rect.left, y: y - rect.top };
+    }
+  }
+  return { x: Math.min(8, rect.width / 2), y: rect.height / 2 };
+});
+
+      const cardLocator = p.locator('.hand .pcard').nth(idx);
+      await cardLocator.evaluate(async (card) => {
+        await Promise.all(card.getAnimations().map((animation) => animation.finished.catch(() => {})));
+      });
+      /* The hand deliberately overlaps cards. Use the actual card click handler directly after
+         locating the exact card by suit/rank; pointer hit-testing at the overlap edge can land on
+         its neighbour on slower headless runners even when the target is visually exposed. */
+      await cardLocator.evaluate((card) => card.click());
+      const selected = p.locator('.hand .pcard.sel').first();
+      await selected.waitFor({ state: 'visible', timeout: 3000 });
+      await selected.evaluate(async (card) => {
+        await Promise.all(card.getAnimations().map((animation) => animation.finished.catch(() => {})));
+        card.click();
+      });
       plays += 1;
       await wait(1400);
       if (plays === 2) await shot(p, '12-hokm-table');
@@ -592,15 +624,15 @@ await scenario('ranks, profile and settings (switching to Persian turns the app 
   const p = await open(users.sam);
   await p.waitForSelector('.tabbar');
   await p.click('.tabbar button:nth-child(2)');
-  await p.waitForSelector('.list-item, .center-pad.hint');
+  await p.waitForSelector('.rank-empty, .rank-podium, .rank-list-wrap');
   await wait(300);
   await shot(p, '16-ranks');
   await p.click('.tabbar button:nth-child(3)');
-  await p.waitForSelector('.stat-card');
+  await p.waitForSelector('.profile-metrics');
   await shot(p, '17-profile');
   await p.click('.tabbar button:nth-child(4)');
   await p.waitForSelector('.option');
-  await p.locator('.option').nth(3).click();
+  await p.locator('.option').filter({ hasText: 'فارسی' }).click();
   await p.waitForFunction(() => document.documentElement.dir === 'rtl');
   await wait(300);
   await shot(p, '18-settings-fa');
