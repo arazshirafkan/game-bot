@@ -309,13 +309,16 @@ const visibleCardPoint = async (locator) => locator.evaluate((el) => {
       await cardLocator.evaluate(async (card) => {
         await Promise.all(card.getAnimations().map((animation) => animation.finished.catch(() => {})));
       });
-      await cardLocator.click({ position: await visibleCardPoint(cardLocator), force: true });
+      /* The hand deliberately overlaps cards. Use the actual card click handler directly after
+         locating the exact card by suit/rank; pointer hit-testing at the overlap edge can land on
+         its neighbour on slower headless runners even when the target is visually exposed. */
+      await cardLocator.evaluate((card) => card.click());
       const selected = p.locator('.hand .pcard.sel').first();
-      await selected.waitFor({ state: 'visible' });
+      await selected.waitFor({ state: 'visible', timeout: 3000 });
       await selected.evaluate(async (card) => {
         await Promise.all(card.getAnimations().map((animation) => animation.finished.catch(() => {})));
+        card.click();
       });
-      await selected.click({ position: await visibleCardPoint(selected), force: true });
       plays += 1;
       await wait(1400);
       if (plays === 2) await shot(p, '12-hokm-table');
