@@ -42,9 +42,9 @@ Automated coverage does not replace owner acceptance. It should still include at
 
 ## 5. Release decision
 
-- [x] Latest PR head `96a2953877dae7ddfbb6c10c25bfdc9a912de4a6` passed all three CI jobs in run [52491902344](https://github.com/arazshirafkan/game-bot/actions/runs/52491902344): `test`, `browser` and `image`. The run includes npm tests, server tests, build, site tests, WCAG 2.2 AA audit, focused interaction regressions, complete UI browser suite, all 63 catalogue games and Docker image build.
+- [x] PR head `9fff5bbc8cbe16d22b00ac9fc1455c2de416db31` passed all three CI jobs in run [52500813164](https://github.com/arazshirafkan/game-bot/actions/runs/52500813164): `test`, `browser` and `image`. The run includes npm tests (including the i18n template pipeline), server tests, build, site tests, WCAG 2.2 AA audit, focused interaction regressions, complete UI browser suite, all 63 catalogue games and Docker image build.
 - [x] CI evidence artifacts were uploaded for translation coverage, dependency audit and browser screenshots.
-- [ ] Review the six development-toolchain advisories (4 moderate, 2 high) in `dependency-audit-150`; production dependency audit gate passed with no production vulnerabilities.
+- [ ] Review the six development-toolchain advisories (4 moderate, 2 high) in the dependency-audit artifact for the latest run; production dependency audit gate passed with no production vulnerabilities.
 - [ ] Owner has reviewed the CI report and completed the checks above.
 - [ ] Translation coverage is accurately stated in product copy.
 - [ ] Owner explicitly approves merging and deployment.
