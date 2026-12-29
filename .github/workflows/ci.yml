@@ -26,6 +26,15 @@ jobs:
           node -e "const a=require('/tmp/npm-audit.json'); for (const [name,v] of Object.entries(a.vulnerabilities || {})) console.log(JSON.stringify({name,severity:v.severity,range:v.range,fixAvailable:v.fixAvailable,via:v.via.map(x => typeof x === 'string' ? x : {title:x.title,url:x.url,range:x.range})}));"
       # Platform rules, game rules, bot endpoints and the platform-boundary regression.
       - run: npm test
+      - run: npm run i18n:report
+      - name: Upload translation coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: i18n-coverage-${{ github.run_number }}
+          path: test/output/reports/i18n-coverage.*
+          if-no-files-found: ignore
+          retention-days: 30
       # The build, then the own server as a real process: website, Google sign-in and Telegram.
       - run: npm run build
       - run: npm run test:server
