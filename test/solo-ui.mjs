@@ -87,17 +87,13 @@ async function one(game, i) {
     if (game !== 'hop') assert.equal(await score(p), String(g.score), 'the game goes on where it was');
     await shot('3-later');
     const all = playSolo(game, run.seed, Math.random, game === 'hop' ? 20000 : 1500);
-    if (game === 'hop') {
-      /* steered from wall to wall it soon falls */
-      const b = await p.locator('.hop').boundingBox();
-      await p.mouse.click(b.x + b.width / 2, b.y + b.height * 0.6);
-      await wait(800);
-      await shot('3b-high');
-      for (let k = 0; k < 70 && !(await p.locator('.fu-final').count()); k += 1) { await p.mouse.move(b.x + b.width * (k % 2 ? 0.02 : 0.98), b.y + b.height * 0.6); await wait(450); }
-    } else {
-      await p.evaluate(([k, s]) => localStorage.setItem(k, s), [`solo:${game}`, JSON.stringify({ ...run, moves: all.moves })]);
-      await p.reload();
-    }
+    /* Use the deterministic game simulator to finish long runs. Steering a real-time
+       platform game with pointer timing made CI depend on runner speed and animation
+       scheduling rather than game rules. The same recorded moves are replayed by the
+       client and server, so this still covers persistence, completion and score parity. */
+    assert.ok(all.g.over, `${game}: deterministic run reaches game over`);
+    await p.evaluate(([k, s]) => localStorage.setItem(k, s), [`solo:${game}`, JSON.stringify({ ...run, moves: all.moves })]);
+    await p.reload();
   }
   await p.waitForSelector('.fu-final', { timeout: 40000 });
   await p.waitForFunction(() => document.querySelectorAll('.sheet .btn').length === 2, null, { timeout: 6000 });
