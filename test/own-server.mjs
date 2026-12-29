@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
 import { execFileSync, spawn } from 'node:child_process';
-import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { createHash, createHmac, generateKeyPairSync, randomBytes, sign as signJwt } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
@@ -40,6 +40,9 @@ function createGoogle() {
   const codes = new Map(); // code → the request it answers
   const tamper = {}; // claims to override in the next ID token
   const seen = { token: 0 };
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const kid = 'test-google-signing-key';
+  const publicJwk = { ...publicKey.export({ format: 'jwk' }), kid, use: 'sig', alg: 'RS256' };
 
   function check(url) {
     const q = new URL(url).searchParams;
@@ -61,6 +64,11 @@ function createGoogle() {
 
   const server = http.createServer(async (req, res) => {
     const reply = (status, type, body) => { res.writeHead(status, { 'content-type': type }); res.end(body); };
+    if (req.method === 'GET' && req.url === '/certs') {
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'public, max-age=3600' });
+      res.end(JSON.stringify({ keys: [publicJwk] }));
+      return;
+    }
     if (req.method === 'POST' && req.url === '/token') {
       seen.token += 1;
       const p = new URLSearchParams((await bodyOf(req)).toString());
@@ -72,7 +80,9 @@ function createGoogle() {
       const now = Math.floor(Date.now() / 1000);
       const claims = { iss: 'https://accounts.google.com', aud: CLIENT.id, azp: CLIENT.id, iat: now, exp: now + 3600, nonce: c.nonce, ...c.person, ...tamper };
       const part = (x) => Buffer.from(JSON.stringify(x)).toString('base64url');
-      return reply(200, 'application/json', JSON.stringify({ access_token: 'x', token_type: 'Bearer', expires_in: 3599, id_token: `${part({ alg: 'RS256' })}.${part(claims)}.c2ln` }));
+      const signed = `${part({ alg: 'RS256', kid })}.${part(claims)}`;
+      const signature = signJwt('RSA-SHA256', Buffer.from(signed), privateKey).toString('base64url');
+      return reply(200, 'application/json', JSON.stringify({ access_token: 'x', token_type: 'Bearer', expires_in: 3599, id_token: `${signed}.${signature}` }));
     }
     if (req.url.startsWith('/auth?')) {
       const url = `https://accounts.test${req.url}`;
@@ -124,7 +134,7 @@ export async function startOwnServer({ tls = false, env = {}, webhook = '' } = {
   const settings = {
     PATH: process.env.PATH, HOME: dir, BOT_TOKEN: TOKEN, PUBLIC_URL: ORIGIN, GOOGLE_CLIENT_ID: CLIENT.id, GOOGLE_CLIENT_SECRET: CLIENT.secret, OWNER_ID: String(OWNER), CONTACT: 'owner@games.test',
     PORT: String(port), HOST: '127.0.0.1', DATA_DIR: path.join(dir, 'data'), TELEGRAM_API_ROOT: `http://127.0.0.1:${await mock.listen()}`,
-    GOOGLE_AUTH_URL: 'https://accounts.test/auth', GOOGLE_TOKEN_URL: `http://127.0.0.1:${googlePort}/token`, TRUST_PROXY: '1', ...env,
+    GOOGLE_AUTH_URL: 'https://accounts.test/auth', GOOGLE_TOKEN_URL: `http://127.0.0.1:${googlePort}/token`, GOOGLE_CERTS_URL: `http://127.0.0.1:${googlePort}/certs`, TRUST_PROXY: '1', ...env,
   };
   let out = '';
   let child = null;
