@@ -185,6 +185,14 @@ export const PLAY = {
          animation to finish before selecting a card, or the hand can ignore
          the click while the action row is still transitioning. */
       await wait(600);
+      /* If the previous player emptied their hand, the rules require a pass
+         to let that unchallenged play win. There is no card/action-primary
+         in this state, so exercise the pass control instead of waiting for
+         a button that cannot exist. */
+      if (r.state.last && !r.state.hands[r.state.last.seat].length) {
+        await made(c, 'pass', () => c.p.locator('.acts .btn').first().click());
+        continue;
+      }
       await tap(c, r.state.hands[c.seat][0]);
       await c.p.locator(primary).waitFor({ state: 'visible', timeout: 5000 });
       await made(c, 'lay', () => c.p.click(primary));
