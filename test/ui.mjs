@@ -278,7 +278,7 @@ await scenario('hokm: a human and a friend with two bots; trump picked and cards
   }
   let plays = 0;
   for (let i = 0; i < 40 && plays < 3; i += 1) {
-    const s = st();
+    let s = st();
     const p = pages[s.turn];
     if (s.phase === 'play' && p && s.turn === seatOf[p === a ? users.sam.id : users.nina.id]) {
       await p.waitForSelector('.your-turn', { timeout: 8000 });
@@ -287,7 +287,8 @@ await scenario('hokm: a human and a friend with two bots; trump picked and cards
          that this is still the same player's turn before selecting a card. */
       await p.waitForSelector('.hand.live', { timeout: 8000 });
       await wait(250);
-      if (!(await p.locator('.your-turn').count())) continue;
+      s = st();
+      if (s.phase !== 'play' || pages[s.turn] !== p || s.turn !== seatOf[p === a ? users.sam.id : users.nina.id] || !(await p.locator('.your-turn').count())) continue;
       const legal = s.trick.length ? s.hands[s.turn].filter((c) => c[0] === s.trick[0].card[0]) : s.hands[s.turn];
       const card = (legal.length ? legal : s.hands[s.turn])[0];
       const el = p.locator('.hand .pcard').filter({ has: p.locator(`text="${card[0] === 'H' ? '♥' : card[0] === 'S' ? '♠' : card[0] === 'D' ? '♦' : '♣'}"`) });
@@ -300,6 +301,8 @@ await scenario('hokm: a human and a friend with two bots; trump picked and cards
       assert.ok(idx >= 0 && (await el.count()) >= 0);
       // Wait until the staggered deal animation has fully settled before tapping the overlapping cards.
       await p.waitForFunction(() => [...document.querySelectorAll('.hand .pcard')].every((card) => card.getAnimations().every((animation) => animation.playState === 'finished')));
+      const latest = st();
+      if (latest.phase !== 'play' || pages[latest.turn] !== p || latest.turn !== s.turn || !latest.hands[latest.turn].includes(card)) continue;
 const visibleCardPoint = async (locator) => locator.evaluate((el) => {
   const rect = el.getBoundingClientRect();
   for (let y = rect.top + 3; y < rect.bottom - 3; y += 3) {
