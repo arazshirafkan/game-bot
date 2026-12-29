@@ -10,7 +10,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,15 +18,35 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # platform rules, the games' rules, the bot and the endpoints
+      # Platform rules, game rules, bot endpoints and the platform-boundary regression.
       - run: npm test
-      # the build, then the own server as a real process: website, Google sign-in, long polling
+      # The build, then the own server as a real process: website, Google sign-in and Telegram.
       - run: npm run build
       - run: npm run test:server
 
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save playwright
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      # Website sign-in, Telegram WebApp, responsive/browser interaction and all board families.
+      - run: npm run test:site
+      - run: npm run test:ui
+      - run: npm run test:games
+        env:
+          LANES: 4
+
   image:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: docker build .
