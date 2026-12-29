@@ -35,6 +35,6 @@
     "@preact/preset-vite": "^2.10.6",
     "@tgcloud/cli": "^0.2.0",
     "typescript": "^5.9.3",
-    "vite": "^6.4.5"
+    "vite": "^6.4.6"
   }
 }
