@@ -20,6 +20,8 @@ try {
   run('scripts/apply-locale-template.mjs', [code, '--dry-run']);
   console.log('Single-locale translation template export/import validation passed.');
 
+  // The batch exporter intentionally preserves existing files; remove this test fixture first.
+  rmSync(path, { force: true });
   run('scripts/export-locale-batch.mjs');
   for (const locale of batch) {
     const file = 'translations/' + locale + '.json';
