@@ -41,5 +41,9 @@
     "@tgcloud/cli": "^0.2.0",
     "typescript": "^5.9.3",
     "vite": "^6.4.6"
+  },
+  "overrides": {
+    "vite-prerender-plugin": "^0.5.15",
+    "node-html-parser": "^9.0.25"
   }
 }
