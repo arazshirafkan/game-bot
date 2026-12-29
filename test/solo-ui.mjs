@@ -23,14 +23,17 @@ const by = {
   dungeon: (p, m) => p.click(`.dungeon [data-i="${m}"]`),
   async bubble(p, m) {
     const b = await p.locator('.bubbles').boundingBox();
-    const u = b.width / 20;
+    const ux = b.width / 20;
+    const uy = b.height / ((B.Y + 1500) / 1000);
     const a = (m * Math.PI) / 360;
-    const at = [b.x + B.X / 1000 * u + Math.cos(a) * 7 * u, b.y + B.Y / 1000 * u - Math.sin(a) * 7 * u];
+    const at = [b.x + B.X / 1000 * ux + Math.cos(a) * 7 * ux, b.y + B.Y / 1000 * uy - Math.sin(a) * 7 * uy];
     await p.mouse.move(at[0] + 9, at[1]);
     await p.mouse.down();
     await p.mouse.move(...at, { steps: 3 });
     if (by.shown++ === 1) await p.screenshot({ path: path.join(DIR, 'bubble-1b-aim.png') });
     await p.mouse.up();
+    await p.waitForFunction(() => document.querySelector('.bubbles')?.getAttribute('aria-busy') === 'true', null, { timeout: 3000 });
+    await p.waitForFunction(() => document.querySelector('.bubbles')?.getAttribute('aria-busy') === 'false', null, { timeout: 8000 });
   },
   shown: 0,
 };
