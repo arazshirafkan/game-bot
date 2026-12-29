@@ -59,22 +59,26 @@
   --font: 'Vazirmatn', 'Inter', system-ui, -apple-system, Tahoma, sans-serif;
 }
 
-/* Script-aware fallbacks: the operating system supplies glyphs outside the bundled Latin/Arabic faces. */
+/* Script-aware system fallbacks. Bundled faces cover Latin and Arabic; the OS supplies other glyphs. */
 :root:lang(zh), :root:lang(ja), :root:lang(ko) {
   --font: system-ui, 'Noto Sans CJK SC', 'Noto Sans CJK JP', 'Noto Sans CJK KR', sans-serif;
 }
-:root:lang(hi), :root:lang(bn), :root:lang(pa), :root:lang(gu), :root:lang(mr), :root:lang(ne) {
-  --font: system-ui, 'Noto Sans Devanagari', 'Noto Sans Bengali', sans-serif;
-}
-:root:lang(ta), :root:lang(te), :root:lang(kn), :root:lang(ml) {
-  --font: system-ui, 'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans Kannada', sans-serif;
-}
-:root:lang(th), :root:lang(km), :root:lang(lo), :root:lang(my) {
-  --font: system-ui, 'Noto Sans Thai', 'Noto Sans Khmer', sans-serif;
-}
-:root:lang(he), :root:lang(yi) {
-  --font: system-ui, 'Noto Sans Hebrew', sans-serif;
-}
+:root:lang(hi), :root:lang(mr), :root:lang(ne) { --font: system-ui, 'Noto Sans Devanagari', sans-serif; }
+:root:lang(bn) { --font: system-ui, 'Noto Sans Bengali', sans-serif; }
+:root:lang(pa) { --font: system-ui, 'Noto Sans Gurmukhi', sans-serif; }
+:root:lang(gu) { --font: system-ui, 'Noto Sans Gujarati', sans-serif; }
+:root:lang(or) { --font: system-ui, 'Noto Sans Oriya', sans-serif; }
+:root:lang(ta) { --font: system-ui, 'Noto Sans Tamil', sans-serif; }
+:root:lang(te) { --font: system-ui, 'Noto Sans Telugu', sans-serif; }
+:root:lang(kn) { --font: system-ui, 'Noto Sans Kannada', sans-serif; }
+:root:lang(ml) { --font: system-ui, 'Noto Sans Malayalam', sans-serif; }
+:root:lang(si) { --font: system-ui, 'Noto Sans Sinhala', sans-serif; }
+:root:lang(th) { --font: system-ui, 'Noto Sans Thai', sans-serif; }
+:root:lang(km) { --font: system-ui, 'Noto Sans Khmer', sans-serif; }
+:root:lang(lo) { --font: system-ui, 'Noto Sans Lao', sans-serif; }
+:root:lang(my) { --font: system-ui, 'Noto Sans Myanmar', sans-serif; }
+:root:lang(am), :root:lang(ti) { --font: system-ui, 'Noto Sans Ethiopic', sans-serif; }
+:root:lang(he), :root:lang(yi) { --font: system-ui, 'Noto Sans Hebrew', sans-serif; }
 
 :root[data-scheme='dark'] {
   --bg: var(--tg-theme-secondary-bg-color, #0f1020);
