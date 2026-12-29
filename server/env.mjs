@@ -63,7 +63,7 @@ export function readEnv(env = process.env) {
     }
     if (bucket && !/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket)) problems.push('BACKUP_S3_BUCKET must be a valid 3–63 character bucket name');
     if (region && !/^[a-z0-9-]+$/.test(region)) problems.push('BACKUP_S3_REGION must contain lowercase letters, numbers, or hyphens');
-    if (prefix && (!/^[A-Za-z0-9._/-]+$/.test(prefix) || prefix.split('/').some((part) => part === '.' || part === '..'))) {
+    if (prefix && (!/^[A-Za-z0-9._/-]+$/.test(prefix) || prefix.split('/').some((part) => !part || part === '.' || part === '..'))) {
       problems.push('BACKUP_S3_PREFIX contains an unsafe path');
     }
     if (encryptionRaw && !/^[a-fA-F0-9]{64}$/.test(encryptionRaw)) problems.push('BACKUP_ENCRYPTION_KEY must be exactly 64 hexadecimal characters');
