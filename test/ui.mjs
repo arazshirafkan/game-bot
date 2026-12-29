@@ -294,14 +294,28 @@ await scenario('hokm: a human and a friend with two bots; trump picked and cards
       assert.ok(idx >= 0 && (await el.count()) >= 0);
       // Wait until the staggered deal animation has fully settled before tapping the overlapping cards.
       await p.waitForFunction(() => [...document.querySelectorAll('.hand .pcard')].every((card) => card.getAnimations().every((animation) => animation.playState === 'finished')));
-      // Tap the visible strip of the card (the next card overlaps its right side), twice: select, play.
-      await p.locator('.hand .pcard').nth(idx).click({ position: { x: 9, y: 40 }, force: true });
+const visibleCardPoint = async (locator) => locator.evaluate((el) => {
+  const rect = el.getBoundingClientRect();
+  for (let y = rect.top + 3; y < rect.bottom - 3; y += 3) {
+    for (let x = rect.left + 3; x < rect.right - 3; x += 3) {
+      const hit = document.elementFromPoint(x, y);
+      if (hit === el || el.contains(hit)) return { x: x - rect.left, y: y - rect.top };
+    }
+  }
+  return { x: Math.min(8, rect.width / 2), y: rect.height / 2 };
+});
+
+      const cardLocator = p.locator('.hand .pcard').nth(idx);
+      await cardLocator.evaluate(async (card) => {
+        await Promise.all(card.getAnimations().map((animation) => animation.finished.catch(() => {})));
+      });
+      await cardLocator.click({ position: await visibleCardPoint(cardLocator), force: true });
       const selected = p.locator('.hand .pcard.sel').first();
       await selected.waitFor({ state: 'visible' });
       await selected.evaluate(async (card) => {
         await Promise.all(card.getAnimations().map((animation) => animation.finished.catch(() => {})));
       });
-      await selected.click({ position: { x: 9, y: 30 }, force: true });
+      await selected.click({ position: await visibleCardPoint(selected), force: true });
       plays += 1;
       await wait(1400);
       if (plays === 2) await shot(p, '12-hokm-table');
