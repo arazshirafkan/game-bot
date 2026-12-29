@@ -82,12 +82,12 @@ export const LANGUAGE_CATALOG = Object.freeze([
   { code: 'ps', nativeName: 'پښتو', direction: 'rtl' },
   { code: 'sd', nativeName: 'سنڌي', direction: 'rtl' },
   { code: 'ug', nativeName: 'ئۇيغۇرچە', direction: 'rtl' },
-  { code: 'yi', nativeName: 'ייִדיש', direction: 'rtl' },
+  { code: 'it', nativeName: 'Italiano', direction: 'ltr' },
   { code: 'az', nativeName: 'Azərbaycanca', direction: 'ltr' },
   { code: 'hy', nativeName: 'Հայերեն', direction: 'ltr' },
   { code: 'ka', nativeName: 'ქართული', direction: 'ltr' },
-  { code: 'ku', nativeName: 'Kurdî', direction: 'rtl' },
-  { code: 'ti', nativeName: 'ትግርኛ', direction: 'ltr' },
+  { code: 'ku', nativeName: 'Kurdî', direction: 'ltr' },
+  { code: 'yue', nativeName: '粵語', direction: 'ltr' },
   { code: 'so', nativeName: 'Soomaali', direction: 'ltr' },
   { code: 'rw', nativeName: 'Ikinyarwanda', direction: 'ltr' },
   { code: 'ny', nativeName: 'Chichewa', direction: 'ltr' },
@@ -97,7 +97,7 @@ export const LANGUAGE_CATALOG = Object.freeze([
   { code: 'af', nativeName: 'Afrikaans', direction: 'ltr' },
   { code: 'st', nativeName: 'Sesotho', direction: 'ltr' },
   { code: 'tn', nativeName: 'Setswana', direction: 'ltr' },
-  { code: 'ts', nativeName: 'itsonga', direction: 'ltr' },
+  { code: 'pcm', nativeName: 'Naijá', direction: 'ltr' },
   { code: 'wo', nativeName: 'Wolof', direction: 'ltr' },
   { code: 'ak', nativeName: 'Akan', direction: 'ltr' },
   { code: 'ee', nativeName: 'Eʋegbe', direction: 'ltr' },
@@ -123,8 +123,10 @@ export const isRtl = (lang) => {
 
 /* A Telegram language_code to one of ours (English when unknown). */
 export function pickLang(code) {
-  const c = String(code || '').trim().toLowerCase().replace(/_/g, '-').split('-')[0];
-  return LANGS.includes(c) ? c : 'en';
+  const normalized = String(code || '').trim().toLowerCase().replace(/_/g, '-');
+  if (LANGS.includes(normalized)) return normalized;
+  const base = normalized.split('-')[0];
+  return LANGS.includes(base) ? base : 'en';
 }
 
 export function num(lang, n) {
