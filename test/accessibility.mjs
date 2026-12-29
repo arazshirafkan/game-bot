@@ -28,11 +28,16 @@ const context = await browser.newContext({
 });
 const page = await context.newPage();
 page.setDefaultTimeout(10000);
+await page.route(`${ORIGIN}/__axe/axe.min.js`, (route) => route.fulfill({
+  status: 200,
+  contentType: 'text/javascript; charset=utf-8',
+  body: fs.readFileSync(axePath, 'utf8'),
+}));
 const failures = [];
 
 async function audit(label) {
   /* Navigation replaces the document and clears injected scripts; check the current page each time. */
-  if (!(await page.evaluate(() => Boolean(window.axe)))) await page.addScriptTag({ path: axePath });
+  if (!(await page.evaluate(() => Boolean(window.axe)))) await page.addScriptTag({ url: `${ORIGIN}/__axe/axe.min.js` });
   const result = await page.evaluate(async () => window.axe.run(document, {
     runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
   }));
