@@ -78,11 +78,15 @@ function createGoogle() {
         && p.get('redirect_uri') === `${ORIGIN}/auth/callback` && createHash('sha256').update(p.get('code_verifier') || '').digest('base64url') === c.challenge;
       if (!good) return reply(400, 'application/json', JSON.stringify({ error: 'invalid_grant' }));
       const now = Math.floor(Date.now() / 1000);
-      const claims = { iss: 'https://accounts.google.com', aud: CLIENT.id, azp: CLIENT.id, iat: now, exp: now + 3600, nonce: c.nonce, ...c.person, ...tamper };
+      const overrides = { ...tamper };
+      const badSignature = overrides.badSignature === true;
+      delete overrides.badSignature;
+      const claims = { iss: 'https://accounts.google.com', aud: CLIENT.id, azp: CLIENT.id, iat: now, exp: now + 3600, nonce: c.nonce, ...c.person, ...overrides };
       const part = (x) => Buffer.from(JSON.stringify(x)).toString('base64url');
       const signed = `${part({ alg: 'RS256', kid })}.${part(claims)}`;
       const signature = signJwt('RSA-SHA256', Buffer.from(signed), privateKey).toString('base64url');
-      return reply(200, 'application/json', JSON.stringify({ access_token: 'x', token_type: 'Bearer', expires_in: 3599, id_token: `${signed}.${signature}` }));
+      const finalSignature = badSignature ? Buffer.from('forged-signature').toString('base64url') : signature;
+      return reply(200, 'application/json', JSON.stringify({ access_token: 'x', token_type: 'Bearer', expires_in: 3599, id_token: `${signed}.${finalSignature}` }));
     }
     if (req.url.startsWith('/auth?')) {
       const url = `https://accounts.test${req.url}`;
