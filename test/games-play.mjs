@@ -32,13 +32,24 @@ const card = (c, i) => c.p.locator('.hand .pcard').nth(i);
 const RANK = { 14: 'A', 13: 'K', 12: 'Q', 11: 'J' };
 const SUIT = { S: '♠', H: '♥', D: '♦', C: '♣' };
 const find = (c, code, spanish) => c.p.locator('.hand .pcard').filter({ hasText: spanish ? code.slice(1) : `${RANK[code.slice(1)] || code.slice(1)}${SUIT[code[0]]}` }).first();
+const visibleCardPoint = async (locator) => locator.evaluate((el) => {
+  const rect = el.getBoundingClientRect();
+  for (let y = rect.top + 3; y < rect.bottom - 3; y += 3) {
+    for (let x = rect.left + 3; x < rect.right - 3; x += 3) {
+      const hit = document.elementFromPoint(x, y);
+      if (hit === el || el.contains(hit)) return { x: x - rect.left, y: y - rect.top };
+    }
+  }
+  return { x: Math.min(8, rect.width / 2), y: rect.height / 2 };
+});
+
 const tap = async (c, code) => {
   const target = find(c, code);
   await target.waitFor({ state: 'visible' });
   await target.evaluate(async (el) => {
     await Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {})));
   });
-  await target.click({ position: { x: 8, y: 12 }, force: true });
+  await target.click({ position: await visibleCardPoint(target), force: true });
 };
 const trick = async (c, n = 2) => {
   for (let k = 0; k < n; k += 1) {
