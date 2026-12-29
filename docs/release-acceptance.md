@@ -34,14 +34,17 @@ Automated coverage does not replace owner acceptance. It should still include at
 
 - [ ] Configure production Google OAuth client ID, secret and exact redirect URI.
 - [ ] Verify HTTPS and HSTS on the real deployment.
-- [ ] Configure an encrypted offsite backup destination; local /data/backup copies alone do not protect against volume or host loss.
-- [ ] Restore a backup into a separate test environment and verify accounts, room history and schema.
+- [x] Created a dedicated private R2 bucket `game-bot-backups`; uploaded, retrieved, decrypted and verified a synthetic encrypted restore fixture through the Cloudflare API, then deleted the test object. This validates the remote object-storage path only, not the application's production S3 credentials or a real SQLite database restore.
+- [ ] Configure the application's production S3-compatible credentials and encryption key in the deployment secret store; confirm a real scheduled database backup reaches the private bucket.
+- [ ] Restore an actual encrypted SQLite backup into a separate test environment and verify integrity, accounts, room history and schema.
 - [ ] Confirm secrets are only in the deployment secret store and never in repository files or client bundles.
 - [ ] Confirm monitoring, health checks, retention and incident contacts.
 
 ## 5. Release decision
 
-- [x] Latest full code-validation PR CI passed on commit `f3d6ebb40585bca41445fb318f7f14f5e3b08821` (run [52489469534](https://github.com/arazshirafkan/game-bot/actions/runs/52489469534)). This PR head includes documentation-only follow-up changes after the validated code commit; no CI run is currently associated with the documentation-updated head.
+- [x] Latest PR head `96a2953877dae7ddfbb6c10c25bfdc9a912de4a6` passed all three CI jobs in run [52491902344](https://github.com/arazshirafkan/game-bot/actions/runs/52491902344): `test`, `browser` and `image`. The run includes npm tests, server tests, build, site tests, WCAG 2.2 AA audit, focused interaction regressions, complete UI browser suite, all 63 catalogue games and Docker image build.
+- [x] CI evidence artifacts were uploaded for translation coverage, dependency audit and browser screenshots.
+- [ ] Review the six development-toolchain advisories (4 moderate, 2 high) in `dependency-audit-150`; production dependency audit gate passed with no production vulnerabilities.
 - [ ] Owner has reviewed the CI report and completed the checks above.
 - [ ] Translation coverage is accurately stated in product copy.
 - [ ] Owner explicitly approves merging and deployment.
