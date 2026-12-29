@@ -2,7 +2,6 @@
 // Uses axe-core in Chromium; failing screens and a compact violation report are retained as CI evidence.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
