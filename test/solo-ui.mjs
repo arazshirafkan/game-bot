@@ -150,7 +150,10 @@ async function one(game, i) {
   await wait(400);
   await shot('4-end');
   await p.locator('.sheet .btn, .overlay .btn').first().click();
-  await p.waitForSelector(`.solo-${game}`);
+  await p.waitForFunction((key) => {
+    const s = JSON.parse(localStorage.getItem(key) || 'null');
+    return s && Array.isArray(s.moves) && s.moves.length === 0;
+  }, `solo:${game}`, { timeout: 6000 });
   assert.equal((await saved(p, game)).moves.length, 0, 'a new game');
   /* the browser's own note about the connection cut above, once */
   assert.equal(cut, 2);
