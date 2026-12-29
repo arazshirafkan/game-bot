@@ -201,7 +201,7 @@ function Bubbles({ run }: { run: Run }) {
   return (
     <>
       <div class="fu-head"><Stat k="fu_score" v={n(g.score)} /><Stat k="bubble_row" v={<span class="pips">{Array.from({ length: allowed(g) }, (_, i) => <i key={i} class={i < g.miss ? 'off' : ''} />)}</span>} soft /></div>
-      <svg ref={svg} class="bubbles" viewBox={`0 0 20 ${TALL}`} onPointerDown={(e) => { if (e.isPrimary) { svg.current!.setPointerCapture(e.pointerId); if (!shot && !g.over) setAim(angle(e)); } }} onPointerMove={move} onPointerUp={(e) => { if ((e.target as Element).closest('.next')) { setAim(0); return; } shoot(angle(e)); }} onPointerCancel={() => setAim(0)}>
+      <svg ref={svg} class="bubbles" aria-busy={!!shot} viewBox={`0 0 20 ${TALL}`} onPointerDown={(e) => { if (e.isPrimary) { svg.current!.setPointerCapture(e.pointerId); if (!shot && !g.over) setAim(angle(e)); } }} onPointerMove={move} onPointerUp={(e) => { if ((e.target as Element).closest('.next')) { setAim(0); return; } shoot(angle(e)); }} onPointerCancel={() => setAim(0)}>
         <line x1="0" x2="20" y1={(B.STEP * (B.ROWS - 1)) / S} y2={(B.STEP * (B.ROWS - 1)) / S} class="limit" />
         {way && <polyline class="aim" points={way.path.map((p) => `${p[0] / S},${p[1] / S}`).join(' ')} />}
         {way && <circle class="aim-end" cx={way.path[way.path.length - 1][0] / S} cy={way.path[way.path.length - 1][1] / S} r="0.9" />}
