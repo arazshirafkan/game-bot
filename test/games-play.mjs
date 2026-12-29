@@ -318,7 +318,7 @@ export const PLAY = {
   async gems(c) {
     for (let k = 0; k < 2; k += 1) {
       const r = await myMove(c, '.gems.live');
-      if (!r) return;
+      if (!r) throw new Error('Gem Duel ended before the human could move: ' + JSON.stringify(await c.room()));
       const { swaps } = await import('../tgcloud/lib/games/war.js');
       const [a, b] = swaps(Array.from(r.state.board))[0];
       await c.p.locator(`.gems [data-c="${a}"]`).click({ force: true });
