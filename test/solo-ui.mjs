@@ -81,6 +81,7 @@ async function one(game, i) {
   await p.evaluate(([k, s]) => localStorage.setItem(k, s), [`solo:${game}`, JSON.stringify({ ...run, moves })]);
   clock.offset += 3600;
   await p.reload();
+  let hopImmediate = null;
   if (!g.over) {
     await p.waitForSelector(`.solo-${game}`);
     await wait(600);
@@ -103,12 +104,11 @@ async function one(game, i) {
       assert.equal(restored?.moves.length, all.moves.length, 'Hop restores the complete deterministic move list');
       const restoredPhysics = await p.locator('.hop').evaluate((el) => ({ over: el.getAttribute('data-over'), tick: el.getAttribute('data-tick') }));
       assert.equal(restoredPhysics.over, 'true', `Hop client replay should restore game-over state (tick=${restoredPhysics.tick})`);
-      const shell = await p.locator('.solo-hop').evaluate((el) => ({
+      hopImmediate = await p.locator('.solo-hop').evaluate((el) => ({
         ended: el.getAttribute('data-ended'),
         runOver: el.getAttribute('data-run-over'),
         final: Boolean(el.querySelector('.fu-final')),
       }));
-      console.log('[hop restore immediate] ' + JSON.stringify({ ...restoredPhysics, ...shell }));
     }
   }
   try {
@@ -124,7 +124,7 @@ async function one(game, i) {
         soloText: document.querySelector('.solo-hop')?.textContent?.slice(-500) || '',
         soloHtml: document.querySelector('.solo-hop')?.outerHTML?.slice(-1800) || '',
       }));
-      console.error('[hop restore diagnostic] ' + JSON.stringify(diagnostic));
+      console.error('[hop restore diagnostic] ' + JSON.stringify({ immediate: hopImmediate, later: diagnostic }));
     }
     throw error;
   }
