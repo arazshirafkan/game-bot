@@ -42,10 +42,10 @@ Automated coverage does not replace owner acceptance. It should still include at
 
 ## 5. Release decision
 
-- [x] Latest PR head `d0fb8b509e14401faaf3e24ceb359a635f3a4be6` passed all three CI jobs in run [52506616501](https://github.com/arazshirafkan/game-bot/actions/runs/52506616501): `test`, `browser` and `image`. The run includes npm tests (including the i18n template pipeline), server tests, build, site tests, WCAG 2.2 AA audit, focused interaction regressions, complete UI browser suite, all 63 catalogue games and Docker image build.
+- [x] Latest release branch head `54c22559437abfbc07523f0f35ba9f868a296bdb` passed all three CI jobs in run [52511291720](https://github.com/arazshirafkan/game-bot/actions/runs/52511291720): `test`, `browser` and `image`. The run includes npm tests (including the i18n template pipeline), server tests, build, site tests, WCAG 2.2 AA audit, focused interaction regressions, complete UI browser suite, all 63 catalogue games and Docker image build.
 - [x] CI evidence artifacts were uploaded for translation coverage, dependency audit and browser screenshots.
-- [ ] Resolve the six development-toolchain advisories (4 moderate, 2 high) shown in `dependency-audit-160`. The report identifies the affected chain as `@preact/preset-vite` → `vite-prerender-plugin` → `node-html-parser` → `css-select` / `css-what` / `domutils`. Production dependency audit gate passed with no production vulnerabilities. Do not apply a forced major downgrade of `@preact/preset-vite` without compatibility tests.
-- [x] Latest CI run 160 completed successfully: all three jobs (`test`, `browser`, `image`) passed.
+- [x] Resolved all six development-toolchain advisories by updating the transitive prerender parser chain through npm overrides (`vite-prerender-plugin` 0.5.15, `node-html-parser` 9.0.25, `css-select` 7.0.0, `css-what` 8.1.0, `domutils` 4.1.2). The fresh `dependency-audit-165` artifact reports **0 vulnerabilities across production and development dependencies**; the production audit gate also passed.
+- [x] Latest CI run 165 completed successfully on the current release branch head: all three jobs (`test`, `browser`, `image`) passed. The run includes npm install from the refreshed lockfile, npm tests, server tests, TypeScript/Vite build, standalone site tests, WCAG 2.2 AA audit, focused interaction regressions, full UI browser suite, complete 63-game catalogue and Docker build.
 - [ ] Owner has reviewed the CI report and completed the real-device, OAuth, backup-restore and two-account checks above.
 - [ ] Translation coverage is accurately stated in product copy.
 - [ ] Owner explicitly approves merging and deployment.
