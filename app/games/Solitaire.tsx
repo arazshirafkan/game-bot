@@ -315,7 +315,7 @@ function Hop({ run }: { run: Run }) {
   return (
     <>
       <div class="fu-head"><Stat k="fu_score" v={n(g.score)} /><Stat k="hop_ledge" v={n(g.best)} /><Stat k="hop_stars" v={<>⭐ {n(g.stars)}</>} soft /></div>
-      <svg ref={pad} class={`hop${on ? ' on' : ''}`} viewBox={`0 0 1000 ${VIEW}`} style={{ '--sky': (g.best * 2) % 360 } as any} onPointerDown={(e) => { pad.current!.setPointerCapture(e.pointerId); at(e); start(); }} onPointerMove={at}>
+      <svg ref={pad} data-over={g.over ? 'true' : 'false'} data-tick={g.tick} class={`hop${on ? ' on' : ''}`} viewBox={`0 0 1000 ${VIEW}`} style={{ '--sky': (g.best * 2) % 360 } as any} onPointerDown={(e) => { pad.current!.setPointerCapture(e.pointerId); at(e); start(); }} onPointerMove={at}>
         {Array.from({ length: 16 }, (_, i) => { const y = ((i * 211 + g.cam / 30) % (VIEW + 60)) - 30; return <circle key={i} cx={(i * 337) % 1000} cy={y} r={3 + (i % 4) * 2} fill="#fff" opacity={0.15 + (i % 3) * 0.1} />; })}
         {(g.ledges as any[]).filter((l) => !l.gone || g.tick - l.gone < 14).map((l) => {
           const x = ledgeX(l, g.tick) / 10;
