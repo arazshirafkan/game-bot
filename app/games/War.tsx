@@ -58,7 +58,8 @@ function Realm({ room, busy, move }: BoardProps) {
     if (e.type === 'gone') { setBanner(t('realm_gone', { name: nameOf(room, e.seat) })); return 1400; }
     return 0;
   }, () => { setOwner(s.owner); setMen(s.men); setHot([]); setBanner(''); });
-  const mine = myTurn(room) && !animating;
+  /* Do not advertise clickable regions while a previous move is still being submitted. */
+  const mine = myTurn(room) && !animating && !busy;
   const near = useMemo(() => rules.borders(s.map) as number[][], [s.map]);
   /* the outline of every region and the place of its number */
   const shapes = useMemo(() => Array.from({ length: s.land.length }, (_, r) => {
