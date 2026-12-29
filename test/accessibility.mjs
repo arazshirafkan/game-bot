@@ -9,7 +9,6 @@ import { ORIGIN, startOwnServer } from './own-server.mjs';
 
 const require = createRequire(import.meta.url);
 const axePath = require.resolve('axe-core/axe.min.js');
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const server = await startOwnServer({ tls: true });
 assert.ok(server.first.ok, server.output());
 server.google.people.set('A11y', { sub: '301', email: 'a11y@example.test', email_verified: true, given_name: 'A11y' });
@@ -29,8 +28,12 @@ const page = await context.newPage();
 page.setDefaultTimeout(10000);
 const failures = [];
 
+let axeLoaded = false;
 async function audit(label) {
-  await page.addScriptTag({ path: axePath });
+  if (!axeLoaded) {
+    await page.addScriptTag({ path: axePath });
+    axeLoaded = true;
+  }
   const result = await page.evaluate(async () => window.axe.run(document, {
     runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
   }));
