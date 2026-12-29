@@ -103,6 +103,12 @@ async function one(game, i) {
       assert.equal(restored?.moves.length, all.moves.length, 'Hop restores the complete deterministic move list');
       const restoredPhysics = await p.locator('.hop').evaluate((el) => ({ over: el.getAttribute('data-over'), tick: el.getAttribute('data-tick') }));
       assert.equal(restoredPhysics.over, 'true', `Hop client replay should restore game-over state (tick=${restoredPhysics.tick})`);
+    }
+  }
+  try {
+    await p.waitForSelector('.fu-final', { timeout: game === 'hop' ? 12000 : 40000 });
+  } catch (error) {
+    if (game === 'hop') {
       const diagnostic = await p.evaluate(() => ({
         over: document.querySelector('.hop')?.getAttribute('data-over'),
         overlay: Boolean(document.querySelector('.overlay')),
@@ -110,10 +116,10 @@ async function one(game, i) {
         soloText: document.querySelector('.solo-hop')?.textContent?.slice(-500) || '',
         soloHtml: document.querySelector('.solo-hop')?.outerHTML?.slice(-1800) || '',
       }));
-      console.log('[hop restore diagnostic] ' + JSON.stringify(diagnostic));
+      console.error('[hop restore diagnostic] ' + JSON.stringify(diagnostic));
     }
+    throw error;
   }
-  await p.waitForSelector('.fu-final', { timeout: 40000 });
   await p.waitForFunction(() => document.querySelectorAll('.sheet .btn').length === 2, null, { timeout: 6000 });
   assert.ok((await saved(p, game)).moves.length, 'the moves are still there');
   await p.locator('.sheet .btn').first().click();
