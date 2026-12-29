@@ -32,7 +32,14 @@ const card = (c, i) => c.p.locator('.hand .pcard').nth(i);
 const RANK = { 14: 'A', 13: 'K', 12: 'Q', 11: 'J' };
 const SUIT = { S: '♠', H: '♥', D: '♦', C: '♣' };
 const find = (c, code, spanish) => c.p.locator('.hand .pcard').filter({ hasText: spanish ? code.slice(1) : `${RANK[code.slice(1)] || code.slice(1)}${SUIT[code[0]]}` }).first();
-const tap = async (c, code) => find(c, code).click({ position: { x: 8, y: 12 } });
+const tap = async (c, code) => {
+  const target = find(c, code);
+  await target.waitFor({ state: 'visible' });
+  await target.evaluate(async (el) => {
+    await Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {})));
+  });
+  await target.click({ position: { x: 8, y: 12 } });
+};
 const trick = async (c, n = 2) => {
   for (let k = 0; k < n; k += 1) {
     const r = await myMove(c, '.your-turn');
