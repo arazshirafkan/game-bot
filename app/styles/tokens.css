@@ -60,7 +60,7 @@
 }
 
 /* Script-aware system fallbacks. Bundled faces cover Latin and Arabic; the OS supplies other glyphs. */
-:root:lang(zh), :root:lang(ja), :root:lang(ko) {
+:root:lang(zh), :root:lang(yue), :root:lang(ja), :root:lang(ko) {
   --font: system-ui, 'Noto Sans CJK SC', 'Noto Sans CJK JP', 'Noto Sans CJK KR', sans-serif;
 }
 :root:lang(hi), :root:lang(mr), :root:lang(ne) { --font: system-ui, 'Noto Sans Devanagari', sans-serif; }
@@ -78,7 +78,7 @@
 :root:lang(lo) { --font: system-ui, 'Noto Sans Lao', sans-serif; }
 :root:lang(my) { --font: system-ui, 'Noto Sans Myanmar', sans-serif; }
 :root:lang(am), :root:lang(ti) { --font: system-ui, 'Noto Sans Ethiopic', sans-serif; }
-:root:lang(he), :root:lang(yi) { --font: system-ui, 'Noto Sans Hebrew', sans-serif; }
+:root:lang(he) { --font: system-ui, 'Noto Sans Hebrew', sans-serif; }
 
 :root[data-scheme='dark'] {
   --bg: var(--tg-theme-secondary-bg-color, #0f1020);
