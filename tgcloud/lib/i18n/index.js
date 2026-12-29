@@ -110,13 +110,18 @@ export const LANGUAGE_CATALOG = Object.freeze([
   { code: 'ceb', nativeName: 'Sinugboanong Binisaya', direction: 'ltr' },
 ]);
 
-export const RTL_LANGUAGES = Object.freeze(new Set(LANGUAGE_CATALOG.filter((language) => language.direction === 'rtl').map((language) => language.code)));
+const RTL_LANGUAGES = new Set(LANGUAGE_CATALOG.filter((language) => language.direction === 'rtl').map((language) => language.code));
 export const LANGUAGE_BY_CODE = Object.freeze(Object.fromEntries(LANGUAGE_CATALOG.map((language) => [language.code, language])));
 
 export const LANGS = ['en', 'fr', 'ru', 'fa'];
 const DICTS = { en, fr, ru, fa };
 
-export const isRtl = (lang) => RTL_LANGUAGES.has(String(lang || '').toLowerCase().split(/[-_]/)[0]);
+export const isRtl = (lang) => {
+  const parts = String(lang || '').trim().replace(/_/g, '-').split('-');
+  const script = parts.find((part) => /^[A-Za-z]{4}$/.test(part));
+  if (script) return ['Arab', 'Hebr', 'Thaa', 'Nkoo', 'Adlm', 'Syrc'].includes(script);
+  return RTL_LANGUAGES.has((parts[0] || '').toLowerCase());
+};
 
 /* A Telegram language_code to one of ours (English when unknown). */
 export function pickLang(code) {
