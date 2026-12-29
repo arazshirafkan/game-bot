@@ -45,7 +45,7 @@ jobs:
       - run: npm run build
       # Website sign-in, Telegram WebApp, responsive/browser interaction and all board families.
       - run: npm run test:site
-      - name: Regress Gem Duel and Bubble pointer interactions
+      - name: Run focused game interaction regressions
         run: |
           GAME=gems node scripts/games-test.mjs
           GAME=bubble node scripts/games-test.mjs
