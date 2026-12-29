@@ -45,11 +45,11 @@ jobs:
       - run: npm run build
       # Website sign-in, Telegram WebApp, responsive/browser interaction and all board families.
       - run: npm run test:site
-      - run: npm run test:ui
       - name: Regress Gem Duel and Bubble pointer interactions
         run: |
           GAME=gems node scripts/games-test.mjs
           GAME=bubble node scripts/games-test.mjs
+      - run: npm run test:ui
       - run: npm run test:games
         env:
           LANES: 4
