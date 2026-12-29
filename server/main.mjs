@@ -22,7 +22,8 @@ async function modules(dir) {
 /** A copy of the database once a day, the last seven kept. */
 function backup(dataDir) {
   const dir = path.join(dataDir, 'backup');
-  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.chmodSync(dir, 0o700);
   const file = path.join(dir, `game-${stamp().slice(0, 10)}.db`);
   if (fs.existsSync(file)) return;
   rawDatabase().prepare('VACUUM INTO ?').run(file);
@@ -31,6 +32,7 @@ function backup(dataDir) {
 }
 
 async function main() {
+  process.umask(0o077);
   const { settings, problems } = readEnv();
   if (problems.length) {
     for (const p of problems) log.error(p);
@@ -50,8 +52,10 @@ async function main() {
   configure({ ownerId: settings.ownerId, appUrl: `${settings.origin}/` });
   configureApi({ root: settings.apiRoot, token: settings.token });
   const site = loadSite(path.join(ROOT, 'dist'));
-  fs.mkdirSync(settings.dataDir, { recursive: true });
+  fs.mkdirSync(settings.dataDir, { recursive: true, mode: 0o700 });
+  fs.chmodSync(settings.dataDir, 0o700);
   setupDatabase([await import('../tgcloud/schema.js'), await import('./schema.mjs')], path.join(settings.dataDir, 'game.db'));
+  fs.chmodSync(path.join(settings.dataDir, 'game.db'), 0o600);
 
   const me = await callApi('getMe');
   const server = createServer({ settings, endpoints: await modules('endpoints'), site, botUrl: () => `https://t.me/${me.username}`, log });
