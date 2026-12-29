@@ -13,7 +13,7 @@ import { useFlight } from './sim';
 type Saved = { run: number; seed: number; moves: any[] };
 type Result = { score: number; best: number; rank: number };
 const REFUSED = ['NO_RUN', 'ILLEGAL_MOVE', 'BAD_MOVES', 'TOO_FAST'];
-type Run = { g: any; play: (m: any) => any; note: (moves: any[]) => void; finish: (ms?: number) => void; full: () => boolean; id: number };
+type Run = { g: any; play: (m: any) => any; note: (moves: any[]) => void; finish: (ms?: number) => void; complete: () => void; full: () => boolean; id: number };
 const RULES = SOLO as Record<string, { start: (seed: number) => any; play: (g: any, m: any) => any }>;
 
 function useRun(game: string) {
@@ -89,7 +89,7 @@ function useRun(game: string) {
   };
   /* moves that have been made already (hop runs by itself) */
   const note = (moves: any[]) => { if (moves.length) { ref.current.saved?.moves.push(...moves); keep(); } };
-  const run: Run = { g: ref.current.g, play, note, finish, id, full: () => (ref.current.saved?.moves.length || 0) > 5900 };
+  const run: Run = { g: ref.current.g, play, note, finish, complete: () => setOver(true), id, full: () => (ref.current.saved?.moves.length || 0) > 5900 };
   return { run, over, result, failed, submit, fresh };
 }
 
@@ -308,6 +308,8 @@ function Hop({ run }: { run: Run }) {
     document.addEventListener('visibilitychange', hide);
     return () => { document.removeEventListener('visibilitychange', hide); stop(); };
   }, []);
+  /* A restored Hop run may already be over before this component starts its animation loop. */
+  useEffect(() => { if (g.over) run.complete(); }, [g.over]);
   const at = (e: PointerEvent) => {
     const b = pad.current!.getBoundingClientRect();
     q.current.want = Math.max(0, Math.min(H.STEPS, Math.round(((e.clientX - b.left) / b.width) * H.STEPS)));
