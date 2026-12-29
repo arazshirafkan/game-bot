@@ -194,7 +194,7 @@ await scenario('Google\'s answer is only accepted once, from the same browser, f
   assert.equal((await b.get(url.replace(/state=[^&]+/, 'state=AAAA'))).status, 400, 'an unknown state');
   assert.equal((await b.get(url)).headers.location, '/');
   assert.equal((await b.get(url)).status, 400, 'the same answer again');
-  for (const [claims, what] of [[{ aud: 'someone-else' }, 'another client'], [{ nonce: 'x' }, 'another nonce'], [{ iss: 'https://evil.test' }, 'another issuer'], [{ exp: 1000 }, 'expired'], [{ email_verified: false }, 'unverified e-mail']]) {
+  for (const [claims, what] of [[{ badSignature: true }, 'forged signature'], [{ aud: 'someone-else' }, 'another client'], [{ nonce: 'x' }, 'another nonce'], [{ iss: 'https://evil.test' }, 'another issuer'], [{ exp: 1000 }, 'expired'], [{ email_verified: false }, 'unverified e-mail']]) {
     Object.assign(google.tamper, claims);
     const c = browser();
     const r = await c.google('zoe');
