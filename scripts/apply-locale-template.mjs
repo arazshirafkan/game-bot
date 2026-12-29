@@ -18,15 +18,20 @@ assert.deepEqual(Object.keys(template.keys || {}).sort(), sourceKeys, 'translati
 const placeholders = (value) => [...String(value).matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
 const tags = (value) => [...String(value).matchAll(/<\/?[a-z][^>]*>/gi)].map((match) => match[0].replace(/\s+/g, ' ').trim());
 const dictionary = {};
+let unchangedSourceCount = 0;
 for (const key of sourceKeys) {
   const entry = template.keys[key];
   assert.equal(entry.source, source[key], key + ': source string changed; regenerate the template');
   assert.equal(typeof entry.translation, 'string', key + ': translation must be a string');
   assert.ok(entry.translation.trim(), key + ': translation is empty');
+  if (entry.translation.trim() === String(source[key]).trim()) unchangedSourceCount += 1;
   assert.deepEqual(placeholders(entry.translation), placeholders(source[key]), key + ': placeholder contract differs');
   assert.deepEqual(tags(entry.translation), tags(source[key]), key + ': HTML tag structure differs');
   dictionary[key] = entry.translation;
 }
+const maxUnchangedSourceCount = Math.floor(sourceKeys.length * 0.2);
+assert.ok(unchangedSourceCount <= maxUnchangedSourceCount,
+  'translation appears to be mostly English source text: ' + unchangedSourceCount + '/' + sourceKeys.length + ' entries are unchanged (maximum ' + maxUnchangedSourceCount + ')');
 const entry = '  ' + code + ': ' + JSON.stringify(dictionary, null, 2).replace(/^/gm, '  ').trimStart() + ',\n';
 const bundlePath = 'tgcloud/lib/i18n/locales.js';
 const bundle = readFileSync(bundlePath, 'utf8');
