@@ -93,7 +93,15 @@ async function one(game, i) {
        client and server, so this still covers persistence, completion and score parity. */
     assert.ok(all.g.over, `${game}: deterministic run reaches game over`);
     await p.evaluate(([k, s]) => localStorage.setItem(k, s), [`solo:${game}`, JSON.stringify({ ...run, moves: all.moves })]);
+    if (game === 'hop') assert.ok(!replay(game, run.seed, all.moves).error, 'the completed Hop move list is valid to the server replay');
     await p.reload();
+    await p.waitForSelector(`.solo-${game}`, { timeout: 8000 });
+    if (game === 'hop') {
+      await wait(250);
+      const restored = await saved(p, game);
+      assert.equal(restored?.run, run.run, 'Hop restores the saved run instead of starting a fresh one');
+      assert.equal(restored?.moves.length, all.moves.length, 'Hop restores the complete deterministic move list');
+    }
   }
   await p.waitForSelector('.fu-final', { timeout: 40000 });
   await p.waitForFunction(() => document.querySelectorAll('.sheet .btn').length === 2, null, { timeout: 6000 });
