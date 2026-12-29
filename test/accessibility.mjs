@@ -1,6 +1,7 @@
 // Automated WCAG 2.2 AA smoke audit for the standalone site at mobile and desktop sizes.
-// Uses axe-core in Chromium; screenshots and a compact violation report are retained as CI evidence.
+// Uses axe-core in Chromium; failing screens and a compact violation report are retained as CI evidence.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +10,7 @@ import { ORIGIN, startOwnServer } from './own-server.mjs';
 
 const require = createRequire(import.meta.url);
 const axePath = require.resolve('axe-core/axe.min.js');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const server = await startOwnServer({ tls: true });
 assert.ok(server.first.ok, server.output());
 server.google.people.set('A11y', { sub: '301', email: 'a11y@example.test', email_verified: true, given_name: 'A11y' });
@@ -28,12 +30,9 @@ const page = await context.newPage();
 page.setDefaultTimeout(10000);
 const failures = [];
 
-let axeLoaded = false;
 async function audit(label) {
-  if (!axeLoaded) {
-    await page.addScriptTag({ path: axePath });
-    axeLoaded = true;
-  }
+  /* Navigation replaces the document and clears injected scripts; check the current page each time. */
+  if (!(await page.evaluate(() => Boolean(window.axe)))) await page.addScriptTag({ path: axePath });
   const result = await page.evaluate(async () => window.axe.run(document, {
     runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
   }));
@@ -48,7 +47,12 @@ async function audit(label) {
     total_nodes: v.nodes.length,
   }));
   console.log(JSON.stringify({ audit: label, violations: relevant }, null, 2));
-  if (relevant.length) failures.push({ label, violations: relevant });
+  if (relevant.length) {
+    failures.push({ label, violations: relevant });
+    const output = path.join(ROOT, 'test', 'output', 'reports');
+    fs.mkdirSync(output, { recursive: true });
+    await page.screenshot({ path: path.join(output, 'a11y-' + label + '.png'), fullPage: true });
+  }
 }
 
 try {
