@@ -1,9 +1,5 @@
 import assert from 'node:assert/strict';
-import en from '../tgcloud/lib/i18n/en.js';
-import fa from '../tgcloud/lib/i18n/fa.js';
-import fr from '../tgcloud/lib/i18n/fr.js';
-import ru from '../tgcloud/lib/i18n/ru.js';
-import { LANGS, LANGUAGE_CATALOG, isRtl, num, pickLang } from '../tgcloud/lib/i18n/index.js';
+import { DICTS, LANGS, LANGUAGE_CATALOG, isRtl, num, pickLang } from '../tgcloud/lib/i18n/index.js';
 
 assert.equal(LANGUAGE_CATALOG.length, 100, 'the target locale catalogue must contain exactly 100 languages');
 assert.equal(new Set(LANGUAGE_CATALOG.map((x) => x.code)).size, 100, 'locale codes must be unique');
@@ -23,7 +19,8 @@ assert.equal(isRtl('en-US'), false);
 assert.equal(num('fa', 1203), '۱۲۰۳');
 assert.equal(num('ar', 1203), '١٢٠٣');
 
-const dictionaries = { en, fa, fr, ru };
+const dictionaries = DICTS;
+const en = DICTS.en;
 const keys = Object.keys(en).sort();
 const placeholders = (value) => [...String(value).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 for (const [locale, dictionary] of Object.entries(dictionaries)) {
