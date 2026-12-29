@@ -71,7 +71,9 @@ function useRun(game: string) {
         if (s.moves.every((m) => RULES[game].play(g, m) !== null)) {
           Object.assign(ref.current, { g, saved: s });
           setId(s.run);
-          if (g.over) finish(0);
+          /* A saved completed run must reveal its result immediately after restore. Do not route
+             this through a zero-delay timer: browser throttling/background restore can defer it. */
+          if (g.over) { setOver(true); submit(); }
           return () => window.clearTimeout(ref.current.timer);
         }
       }
