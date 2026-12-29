@@ -70,6 +70,7 @@ jobs:
         timeout-minutes: 12
         run: |
           GAME=gems node scripts/games-test.mjs
+          GAME=hop node scripts/games-test.mjs
           GAME=bubble node scripts/games-test.mjs
           GAME=hearts,spades,shelem node scripts/games-test.mjs
           GAME=carrom node scripts/games-test.mjs
