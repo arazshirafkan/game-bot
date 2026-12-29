@@ -50,11 +50,22 @@ const choose = async (c, cards, name) => {
 /* The middle of a spot on the picture, in parts of its width and height. */
 const spot = async (c, x, y) => { const b = await c.p.locator('.scene').boundingBox(); return [b.x + b.width * x, b.y + b.height * y]; };
 /* Aims by touching the picture, then shoots with the button. */
-const aimed = (x, y) => async (c) => {
+const aimed = (x, y, chooseCarromPosition = false) => async (c) => {
   for (let k = 0; k < 2; k += 1) {
-    if (!(await myMove(c, '.scene.live'))) return;
+    const r = await myMove(c, '.scene.live');
+    if (!r) return;
     const place = c.p.locator('.acts.row > .btn'); /* pool: the white ball in hand */
     if (!(await c.p.locator('.trigger').count())) await place.click();
+    if (chooseCarromPosition) {
+      const position = Array.from({ length: 31 }, (_, i) => 20 + i * 2).find((value) => c.mod.free(r.state, value, c.seat));
+      if (position == null) throw new Error('Carrom has no free striker position on the baseline');
+      await c.p.locator('.trigger input[type="range"]').first().evaluate((el, value) => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+        setter.call(el, String(value));
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      }, position);
+      await wait(100);
+    }
     await c.p.mouse.click(...(await spot(c, x, y)));
     await wait(150);
     if (!k) await c.shot('1b-aim');
@@ -183,7 +194,7 @@ export const PLAY = {
     if (await myMove(c, '.acts .btn')) await made(c, 'call', () => c.p.locator('.acts .btn:not(.primary)').last().click());
   },
   pool: aimed(0.45, 0.3),
-  carrom: aimed(0.5, 0.5),
+  carrom: aimed(0.5, 0.5, true),
   slide: aimed(0.5, 0.25),
   bowling: aimed(0.52, 0.3),
   golf: aimed(0.5, 0.3),
