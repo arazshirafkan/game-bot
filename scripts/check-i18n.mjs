@@ -21,7 +21,7 @@ assert.equal(num('ar', 1203), '١٢٠٣');
 
 const dictionaries = { en, fa, fr, ru };
 const keys = Object.keys(en).sort();
-const placeholders = (value) => [...String(value).matchAll(/\\{(\\w+)\\}/g)].map((m) => m[1]).sort();
+const placeholders = (value) => [...String(value).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 for (const [locale, dictionary] of Object.entries(dictionaries)) {
   assert.deepEqual(Object.keys(dictionary).sort(), keys, `${locale}: translation keys must match English exactly`);
   for (const key of keys) assert.deepEqual(placeholders(dictionary[key]), placeholders(en[key]), `${locale}.${key}: placeholder contract differs`);
