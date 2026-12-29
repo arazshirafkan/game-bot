@@ -19,6 +19,7 @@ const tags = (value) => [...String(value).matchAll(/<\/?[a-z][^>]*>/gi)].map((ma
 const dictionary = {};
 for (const key of sourceKeys) {
   const entry = template.keys[key];
+  assert.equal(entry.source, source[key], key + ': source string changed; regenerate the template');
   assert.equal(typeof entry.translation, 'string', key + ': translation must be a string');
   assert.ok(entry.translation.trim(), key + ': translation is empty');
   assert.deepEqual(placeholders(entry.translation), placeholders(source[key]), key + ': placeholder contract differs');
