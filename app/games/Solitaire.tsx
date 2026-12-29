@@ -404,7 +404,7 @@ export default function Solitaire({ game }: { game: string }) {
   const ended = over || Boolean(run.g?.over);
   if (!run.id && !ended) return <div class="center-screen"><Spinner /></div>;
   return (
-    <div class={`solo screen-in solo-${game}`}>
+    <div class={`solo screen-in solo-${game}`} data-ended={ended ? 'true' : 'false'} data-run-over={run.g?.over ? 'true' : 'false'}>
       <Game key={run.id} run={run} />
       <p class="hint center">{t(`how_${game}`)}</p>
       {ended && (
