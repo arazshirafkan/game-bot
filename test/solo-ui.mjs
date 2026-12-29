@@ -82,7 +82,7 @@ async function one(game, i) {
   clock.offset += 3600;
   await p.reload();
   let hopImmediate = null;
-  if (!g.over) {
+  if (!g.over || (game === 'hop' && !replay(game, run.seed, moves).g.over)) {
     await p.waitForSelector(`.solo-${game}`);
     await wait(600);
     if (game !== 'hop') assert.equal(await score(p), String(g.score), 'the game goes on where it was');
