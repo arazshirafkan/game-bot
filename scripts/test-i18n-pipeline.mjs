@@ -10,7 +10,7 @@ try {
   run('scripts/export-locale-template.mjs', [code]);
   const template = JSON.parse(readFileSync(path, 'utf8'));
   for (const entry of Object.values(template.keys)) entry.translation = entry.source;
-  writeFileSync(path, JSON.stringify(template, null, 2) + '\\n');
+  writeFileSync(path, JSON.stringify(template, null, 2) + String.fromCharCode(10));
   run('scripts/apply-locale-template.mjs', [code, '--dry-run']);
   console.log('Single-locale translation template export/import validation passed.');
 } finally {
