@@ -57,10 +57,11 @@ export default function Tricks({ room, busy, move }: BoardProps) {
   }, () => { setShown((x) => (x.trick.length === s.trick.length && x.to < 0 ? x : { trick: s.trick, to: -1 })); setBanner(''); });
 
   const mine = myTurn(room) && !animating;
+  const ready = mine && !busy;
   const hand = sortHand(s.hands[room.you] || []);
-  const playing = mine && s.phase === 'play';
+  const playing = ready && s.phase === 'play';
   const legal: string[] = playing ? mod.legal(s, room.you) : [];
-  const many = mine && s.phase === 'pass' ? 3 : mine && s.phase === 'floor' ? 4 : 0;
+  const many = ready && s.phase === 'pass' ? 3 : ready && s.phase === 'floor' ? 4 : 0;
   useEffect(() => { setSel((x) => x.filter((c) => hand.includes(c))); }, [room.ver]);
   const least = Math.max(rules.BID_MIN, (s.bid || 0) + 5);
   useEffect(() => { if (g === 'shelem') setBid(least); }, [least, s.phase]);
@@ -137,7 +138,7 @@ export default function Tricks({ room, busy, move }: BoardProps) {
           )}
         </div>
       )}
-      {room.you >= 0 && <Hand cards={hand} sel={sel} live={mine} dealKey={dealKey} dim={(c) => playing && !legal.includes(c)} onTap={tap} />}
+      {room.you >= 0 && <Hand cards={hand} sel={sel} live={mine} dealKey={dealKey} dim={(c) => playing && !legal.includes(c)} onTap={tap} live={ready} />}
     </div>
   );
 }
