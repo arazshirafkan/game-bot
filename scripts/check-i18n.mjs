@@ -15,6 +15,10 @@ assert.equal(pickLang('es-MX'), 'en', 'untranslated locales must safely fall bac
 assert.equal(isRtl('fa-IR'), true);
 assert.equal(isRtl('ar-EG'), true);
 assert.equal(isRtl('ur-PK'), true);
+assert.equal(isRtl('ku-Arab'), true);
+assert.equal(isRtl('ku-Latn'), false);
+assert.equal(isRtl('pa-Arab'), true);
+assert.equal(isRtl('pa-Guru'), false);
 assert.equal(isRtl('en-US'), false);
 assert.equal(num('fa', 1203), '۱۲۰۳');
 assert.equal(num('ar', 1203), '١٢٠٣');
