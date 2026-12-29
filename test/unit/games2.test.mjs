@@ -299,9 +299,10 @@ test('ttt: the bot wins when it can and blocks when it must', () => {
 // ---------- strings ----------
 
 test('i18n: every language has every key, and no string breaks Telegram HTML (a bare &, < or >)', async () => {
-  const en = (await import('../../tgcloud/lib/i18n/en.js')).default;
-  for (const lang of ['en', 'fa', 'fr', 'ru']) {
-    const dict = (await import(`../../tgcloud/lib/i18n/${lang}.js`)).default;
+  const { DICTS, LANGS } = await import('../../tgcloud/lib/i18n/index.js');
+  const en = DICTS.en;
+  for (const lang of LANGS) {
+    const dict = DICTS[lang];
     assert.deepEqual(Object.keys(en).filter((k) => !(k in dict)), [], `${lang} lacks keys`);
     for (const [key, value] of Object.entries(dict)) {
       const rest = value.replace(/<\/?(b|i|code)>/g, '');
