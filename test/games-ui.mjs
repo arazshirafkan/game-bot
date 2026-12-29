@@ -51,8 +51,12 @@ async function one(game, i) {
   await wait(1200);
   await shot('1-start');
   const mod = MODS[game];
-  const seat = seatOf(await loadRoom(id), user.id);
-  if (game === 'gems') assert.equal((await loadRoom(id)).state.turn, seat, 'the deterministic gem fixture gives the first turn to the human');
+  const initialRoom = await loadRoom(id);
+  const seat = seatOf(initialRoom, user.id);
+  if (game === 'gems') {
+    assert.equal(initialRoom.status, 'playing', 'Gem Duel should start after bot fill: ' + JSON.stringify({ status: initialRoom.status, seats: initialRoom.seats, turn: initialRoom.state?.turn, w: initialRoom.state?.w }));
+    assert.equal(MODS[game].turn(initialRoom.state), seat, 'the deterministic gem fixture gives the first turn to the human');
+  }
   const due = (r) => r.status === 'playing' && (mod.waiting ? mod.waiting(r.state) : [mod.turn(r.state)]).includes(seat);
   const tapped = [];
   let shots = 0;
