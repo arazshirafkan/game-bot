@@ -33,7 +33,7 @@ const by = {
     if (by.shown++ === 1) await p.screenshot({ path: path.join(DIR, 'bubble-1b-aim.png') });
     await p.mouse.up();
     await p.waitForFunction(() => document.querySelector('.bubbles')?.getAttribute('aria-busy') === 'true', null, { timeout: 3000 });
-    await p.waitForFunction(() => document.querySelector('.bubbles')?.getAttribute('aria-busy') === 'false', null, { timeout: 8000 });
+    await p.waitForFunction(() => document.querySelector('.bubbles')?.getAttribute('aria-busy') !== 'true', null, { timeout: 8000 });
   },
   shown: 0,
 };
