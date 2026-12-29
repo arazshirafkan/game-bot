@@ -602,7 +602,7 @@ await scenario('ranks, profile and settings (switching to Persian turns the app 
   await shot(p, '17-profile');
   await p.click('.tabbar button:nth-child(4)');
   await p.waitForSelector('.option');
-  await p.locator('.option').nth(3).click();
+  await p.locator('.option').filter({ hasText: 'فارسی' }).click();
   await p.waitForFunction(() => document.documentElement.dir === 'rtl');
   await wait(300);
   await shot(p, '18-settings-fa');
