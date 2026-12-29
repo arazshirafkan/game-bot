@@ -296,8 +296,12 @@ await scenario('hokm: a human and a friend with two bots; trump picked and cards
       await p.waitForFunction(() => [...document.querySelectorAll('.hand .pcard')].every((card) => card.getAnimations().every((animation) => animation.playState === 'finished')));
       // Tap the visible strip of the card (the next card overlaps its right side), twice: select, play.
       await p.locator('.hand .pcard').nth(idx).click({ position: { x: 9, y: 40 } });
-      await wait(350);
-      await p.locator('.hand .pcard').nth(idx).click({ position: { x: 9, y: 30 } });
+      const selected = p.locator('.hand .pcard.sel').first();
+      await selected.waitFor({ state: 'visible' });
+      await selected.evaluate(async (card) => {
+        await Promise.all(card.getAnimations().map((animation) => animation.finished.catch(() => {})));
+      });
+      await selected.click({ position: { x: 9, y: 30 } });
       plays += 1;
       await wait(1400);
       if (plays === 2) await shot(p, '12-hokm-table');
