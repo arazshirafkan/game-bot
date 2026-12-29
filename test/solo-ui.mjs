@@ -103,6 +103,14 @@ async function one(game, i) {
       assert.equal(restored?.moves.length, all.moves.length, 'Hop restores the complete deterministic move list');
       const restoredPhysics = await p.locator('.hop').evaluate((el) => ({ over: el.getAttribute('data-over'), tick: el.getAttribute('data-tick') }));
       assert.equal(restoredPhysics.over, 'true', `Hop client replay should restore game-over state (tick=${restoredPhysics.tick})`);
+      const diagnostic = await p.evaluate(() => ({
+        over: document.querySelector('.hop')?.getAttribute('data-over'),
+        overlay: Boolean(document.querySelector('.overlay')),
+        final: Boolean(document.querySelector('.fu-final')),
+        soloText: document.querySelector('.solo-hop')?.textContent?.slice(-500) || '',
+        soloHtml: document.querySelector('.solo-hop')?.outerHTML?.slice(-1800) || '',
+      }));
+      console.log('[hop restore diagnostic] ' + JSON.stringify(diagnostic));
     }
   }
   await p.waitForSelector('.fu-final', { timeout: 40000 });
