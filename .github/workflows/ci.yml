@@ -29,6 +29,14 @@ jobs:
       # The build, then the own server as a real process: website, Google sign-in and Telegram.
       - run: npm run build
       - run: npm run test:server
+      - name: Upload dependency audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit-${{ github.run_number }}
+          path: /tmp/npm-audit.json
+          if-no-files-found: ignore
+          retention-days: 14
 
   browser:
     runs-on: ubuntu-latest
@@ -55,6 +63,14 @@ jobs:
       - run: npm run test:games
         env:
           LANES: 4
+      - name: Upload browser test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-evidence-${{ github.run_number }}
+          path: test/output/
+          if-no-files-found: ignore
+          retention-days: 14
 
   image:
     runs-on: ubuntu-latest
