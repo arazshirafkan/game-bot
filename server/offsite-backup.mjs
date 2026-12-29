@@ -73,7 +73,6 @@ export async function putS3Object({
   const headers = {
     authorization: 'AWS4-HMAC-SHA256 Credential=' + accessKey + '/' + scope + ', SignedHeaders=' + signedHeaders + ', Signature=' + signature,
     'content-type': 'application/octet-stream',
-    host,
     'x-amz-content-sha256': payloadHash,
     'x-amz-date': amzDate,
   };
