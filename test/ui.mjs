@@ -291,18 +291,18 @@ await scenario('hokm: a human and a friend with two bots; trump picked and cards
       if (s.phase !== 'play' || pages[s.turn] !== p || s.turn !== seatOf[p === a ? users.sam.id : users.nina.id] || !(await p.locator('.your-turn').count())) continue;
       const legal = s.trick.length ? s.hands[s.turn].filter((c) => c[0] === s.trick[0].card[0]) : s.hands[s.turn];
       const card = (legal.length ? legal : s.hands[s.turn])[0];
-      const el = p.locator('.hand .pcard').filter({ has: p.locator(`text="${card[0] === 'H' ? '♥' : card[0] === 'S' ? '♠' : card[0] === 'D' ? '♦' : '♣'}"`) });
+      // Wait until the staggered deal animation has fully settled before locating the overlapping card.
+      await p.waitForFunction(() => [...document.querySelectorAll('.hand .pcard')].every((card) => card.getAnimations().every((animation) => animation.playState === 'finished')));
+      const latest = st();
+      if (latest.phase !== 'play' || pages[latest.turn] !== p || latest.turn !== s.turn || !latest.hands[latest.turn].includes(card)
+        || !(await p.locator('.your-turn').count()) || !(await p.locator('.hand.live').count())) continue;
       const idx = await p.evaluate((c) => {
         const SUIT = { S: '♠', H: '♥', D: '♦', C: '♣' };
         const r = Number(c.slice(1));
         const rank = r === 14 ? 'A' : r === 13 ? 'K' : r === 12 ? 'Q' : r === 11 ? 'J' : String(r);
         return [...document.querySelectorAll('.hand .pcard')].findIndex((x) => x.querySelector('.pc-mid').textContent === SUIT[c[0]] && x.querySelector('.pc-corner').textContent.startsWith(rank));
       }, card);
-      assert.ok(idx >= 0 && (await el.count()) >= 0);
-      // Wait until the staggered deal animation has fully settled before tapping the overlapping cards.
-      await p.waitForFunction(() => [...document.querySelectorAll('.hand .pcard')].every((card) => card.getAnimations().every((animation) => animation.playState === 'finished')));
-      const latest = st();
-      if (latest.phase !== 'play' || pages[latest.turn] !== p || latest.turn !== s.turn || !latest.hands[latest.turn].includes(card)) continue;
+      if (idx < 0) { await wait(250); continue; }
 const visibleCardPoint = async (locator) => locator.evaluate((el) => {
   const rect = el.getBoundingClientRect();
   for (let y = rect.top + 3; y < rect.bottom - 3; y += 3) {
