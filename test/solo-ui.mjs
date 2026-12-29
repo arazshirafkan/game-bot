@@ -111,6 +111,8 @@ async function one(game, i) {
     if (game === 'hop') {
       const diagnostic = await p.evaluate(() => ({
         over: document.querySelector('.hop')?.getAttribute('data-over'),
+        shellEnded: document.querySelector('.solo-hop')?.getAttribute('data-ended'),
+        shellRunOver: document.querySelector('.solo-hop')?.getAttribute('data-run-over'),
         overlay: Boolean(document.querySelector('.overlay')),
         final: Boolean(document.querySelector('.fu-final')),
         soloText: document.querySelector('.solo-hop')?.textContent?.slice(-500) || '',
