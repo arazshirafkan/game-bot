@@ -38,6 +38,7 @@ export function readEnv(env = process.env) {
     /* Google's own addresses (accounts.google.com/.well-known/openid-configuration); the tests use a stand-in */
     authUrl: env.GOOGLE_AUTH_URL || 'https://accounts.google.com/o/oauth2/v2/auth',
     tokenUrl: env.GOOGLE_TOKEN_URL || 'https://oauth2.googleapis.com/token',
+    certsUrl: env.GOOGLE_CERTS_URL || 'https://www.googleapis.com/oauth2/v3/certs',
   };
 
   const out = {
