@@ -136,4 +136,6 @@ test('optional S3 backup settings are all-or-nothing and normalize the prefix', 
   assert.equal(settings.backupS3.encryptionKey.length, 32);
   const incomplete = readEnv({ ...base, BACKUP_S3_SECRET_ACCESS_KEY: '' });
   assert.ok(incomplete.problems.some((problem) => problem.includes('BACKUP_S3_SECRET_ACCESS_KEY')));
+  const unsafePrefix = readEnv({ ...base, BACKUP_S3_PREFIX: 'archive//daily' });
+  assert.ok(unsafePrefix.problems.some((problem) => problem.includes('BACKUP_S3_PREFIX')));
 });
