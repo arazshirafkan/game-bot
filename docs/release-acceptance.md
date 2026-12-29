@@ -4,7 +4,7 @@ This checklist is for owner acceptance after the CI run for the final PR head is
 
 ## 1. Standalone website
 
-- [ ] Open the website in a normal browser with Telegram unavailable or blocked; the app must still boot.
+- [x] Automated browser suite: standalone website booted without requiring Telegram; all 7 website/Telegram-bridge scenarios passed in the latest PR CI run. Owner should still repeat this on a real browser.
 - [ ] Complete Google sign-in, reload, confirm the session persists, sign out, and sign in again.
 - [ ] Confirm the website does not require opening a Telegram Mini App.
 - [ ] Test browser zoom at 125%, 150% and 200%; controls and text must remain usable.
@@ -19,7 +19,9 @@ This checklist is for owner acceptance after the CI run for the final PR head is
 - [ ] Confirm profile statistics and leaderboard values match completed games.
 - [ ] Report any game that behaves differently on iOS Safari, Android Chrome or desktop browsers.
 
-Automated coverage includes the current catalogue; owner acceptance should still include at least one real two-account multiplayer match.
+- [x] Automated full-catalogue browser run passed for all games in the current 63-game catalogue on the latest PR CI run.
+
+Automated coverage does not replace owner acceptance. It should still include at least one real two-account multiplayer match.
 
 ## 3. Languages and writing direction
 
@@ -39,7 +41,7 @@ Automated coverage includes the current catalogue; owner acceptance should still
 
 ## 5. Release decision
 
-- [ ] Latest PR CI is green.
+- [x] Latest PR CI is green on commit `e21434c` (run [52483573954](https://github.com/arazshirafkan/game-bot/actions/runs/52483573954)).
 - [ ] Owner has reviewed the CI report and completed the checks above.
 - [ ] Translation coverage is accurately stated in product copy.
 - [ ] Owner explicitly approves merging and deployment.
