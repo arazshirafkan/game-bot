@@ -181,7 +181,12 @@ export const PLAY = {
     for (let k = 0; k < 2; k += 1) {
       const r = await myMove(c, '.acts .btn');
       if (!r) return;
+      /* Bluff replays the previous player's move for 500 ms. Wait for that
+         animation to finish before selecting a card, or the hand can ignore
+         the click while the action row is still transitioning. */
+      await wait(600);
       await tap(c, r.state.hands[c.seat][0]);
+      await c.p.locator(primary).waitFor({ state: 'visible', timeout: 5000 });
       await made(c, 'lay', () => c.p.click(primary));
     }
   },
