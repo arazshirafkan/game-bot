@@ -20,12 +20,14 @@
 ## Adding a locale
 
 1. Confirm the ISO language code and the writing script. Some languages have more than one script; direction must be script-aware (for example `ku-Arab` versus `ku-Latn`, or `pa-Arab` versus `pa-Guru`).
-2. Add the complete dictionary as a new locale entry in `DICTS` inside `tgcloud/lib/i18n/locales.js`, preserving the English key and placeholder contract. Keep dictionaries in this shared bundle; do not add a per-language JavaScript module.
-3. Add the native name and default direction to `LANGUAGE_CATALOG`. `LANGS` is derived from the bundled dictionaries, so a locale is enabled only when its dictionary is present. Do not change the 100-entry target count.
-4. Add script-appropriate font fallbacks where necessary. Prefer system font stacks for broad script coverage; do not ship a huge font bundle without measuring it.
-5. Run `npm run check:i18n`, `npm test`, `npm run build`, `npm run test:site` and `npm run test:ui`.
-6. Review the language in its native script at narrow mobile and wide desktop sizes, including dialogs, long game names, numbers, dates, mixed-direction usernames and chat.
-7. Have a fluent reviewer approve the wording before enabling the locale.
+2. Generate a translator-ready JSON file with `npm run i18n:template -- <locale-code>` (for example `es`). It includes all 946 English source strings and their placeholders.
+3. Have the full translation completed and reviewed by a fluent speaker. Keep placeholders and HTML tags intact.
+4. Apply the completed file with `npm run i18n:apply -- <locale-code>`. The importer checks key parity, empty strings, placeholders and HTML tag structure, then adds the locale to the single shared bundle.
+5. `LANGS` is derived from the bundled dictionaries, so a locale becomes selectable only after it is applied. The 100-entry metadata catalogue remains unchanged.
+6. Add script-appropriate font fallbacks where necessary. Prefer system font stacks for broad script coverage; do not ship a huge font bundle without measuring it.
+7. Run `npm run check:i18n`, `npm test`, `npm run build`, `npm run test:site` and `npm run test:ui`.
+8. Review the language in its native script at narrow mobile and wide desktop sizes, including dialogs, long game names, numbers, dates, mixed-direction usernames and chat.
+9. Have a fluent reviewer approve the wording before enabling the locale.
 
 ## Direction and formatting
 
