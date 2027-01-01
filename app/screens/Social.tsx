@@ -131,7 +131,7 @@ function NewClub({ onClose }: { onClose: () => void }) {
       <div class="sheet" role="dialog" onClick={(e) => e.stopPropagation()}>
         <div class="stack">
           <h2>{t('so_club_new')}</h2>
-          <input class="field" value={name} maxLength={30} placeholder={t('so_club_name')} aria-label={t('so_club_name')} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+          <input class="text-in" value={name} maxLength={30} placeholder={t('so_club_name')} aria-label={t('so_club_name')} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
           <div class="shelf small">{CLUB_ICONS.map((i: string) => <button key={i} class={`item${i === icon ? ' on' : ''}`} onClick={() => setIcon(i)}><span class="item-face">{i}</span></button>)}</div>
           <Segmented value={open} options={[{ value: 1, label: t('so_club_open') }, { value: 0, label: t('so_club_closed') }]} onChange={setOpen} />
           <Button block disabled={name.trim().length < 2} onClick={make}>{t('so_make')}</Button>

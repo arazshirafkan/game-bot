@@ -42,11 +42,11 @@ export function Setup({ game, onClose }: { game: string; onClose: () => void }) 
   const slow = pace === 'slow';
   const [busy, setBusy] = useState(false);
   const sizes = sizesOf(game);
-  async function play(match: boolean, ranked = false) {
+  async function play(match: boolean, ranked = false, bots = false) {
     savePrefs({ voice, chat, size: { ...prefs().size, [game]: size } });
     setBusy(true);
     try {
-      const r = await call('createRoom', { game, size, voice: voice && !slow, match, ranked, ...(ranked ? {} : { pace }) });
+      const r = await call('createRoom', { game, size, voice: voice && !slow && !bots, match, ranked, bots, ...(ranked ? {} : { pace }) });
       onClose();
       go({ name: 'room', game, room: r.id });
     } catch (e) {
@@ -64,7 +64,7 @@ export function Setup({ game, onClose }: { game: string; onClose: () => void }) 
           <button class="icon-btn" aria-label={t('close')} onClick={() => { haptic.tap(); onClose(); }}><Icon name="x" size={18} /></button>
         </header>
         {sizes.length > 1 && (
-          <div class="choice" data-c="size"><span><Icon name="users" size={18} />{t('setup_players')}</span><Segmented value={size} options={sizes.map((v) => ({ value: v, label: n(v) }))} onChange={setSize} /></div>
+          <div class={`choice${sizes.length > 5 ? ' wide' : ''}`} data-c="size"><span><Icon name="users" size={18} />{t('setup_players')}</span><Segmented value={size} options={sizes.map((v) => ({ value: v, label: n(v) }))} onChange={setSize} /></div>
         )}
         {PACE_GAMES.includes(game) && <div class="choice wide" data-c="pace"><span><Icon name="clock" size={18} />{t('pace')}</span><Segmented value={pace} options={paces()} onChange={setPace} /></div>}
         {slow ? <p class="hint">{t('pace_slow_note')}</p> : <><div class="choice" data-c="voice"><span><Icon name="mic" size={18} />{t('setup_voice')}</span><Segmented value={voice ? 1 : 0} options={onOff()} onChange={(v) => setVoice(!!v)} /></div>
@@ -74,6 +74,7 @@ export function Setup({ game, onClose }: { game: string; onClose: () => void }) 
           {!slow && <Button block disabled={busy} onClick={() => play(true)}><Icon name="search" size={18} />{t('setup_find')}</Button>}
           {RANKED_GAMES.includes(game) && !slow && <Button kind="secondary" block disabled={busy} onClick={() => play(true, true)} class="ranked"><Icon name="trophy" size={18} />{t('rank_find')}</Button>}
           <Button kind={slow ? 'primary' : 'secondary'} block disabled={busy} onClick={() => play(false)}><Icon name="users" size={18} />{t('setup_friends')}</Button>
+          {!slow && <Button kind="ghost" block class="with-bots" disabled={busy} onClick={() => play(false, false, true)}><Icon name="bot" size={18} />{t('setup_bots')}</Button>}
         </div>
       </div>
     </div>

@@ -158,3 +158,39 @@
 .album-step > b { text-align: center; }
 .heart { align-self: center; padding: 5px 20px; border-radius: 99px; background: var(--surface); border: 1px solid var(--line); font-size: 18px; }
 .heart:disabled:not(.on) { opacity: 0.3; }
+
+/* ---------- what playing every game on a small phone showed ---------- */
+
+/* a card's place on the table is measured from its left edge, in right-to-left languages too */
+.trick .played { left: 0; top: 0; }
+.room-bar > .chat-bar, .room-bar > .chat-toggle { margin-top: 0; }
+.ludo-players:not(.many) .note { max-width: 100%; white-space: nowrap; overflow: hidden; }
+.choice.wide { flex-wrap: wrap; }
+.room-crib .ludo-players .note { white-space: normal; }
+.cover-text b.ellipsis { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+
+@media (max-width: 400px) {
+  /* the clock takes the place of the picture, so that the name's note fits on its line */
+  .ludo-player:has(> .timer) > .avatar { display: none; }
+  .ludo-player > .timer { order: -1; }
+  .room-bar { gap: 6px; }
+  .room-bar .help-btn { width: 40px; height: 40px; }
+  .room-bar > .chat-bar { gap: 6px; padding: 0 9px; }
+  .quest > span.ellipsis { white-space: normal; line-height: 1.25; }
+}
+
+/* a short screen: one's own cards and the button to press are on it without scrolling */
+@media (max-height: 680px) {
+  .tricks .table { min-height: 236px; }
+  .tricks.calling .table { min-height: 196px; flex: none; height: 196px; }
+  .table.kit-table { height: clamp(170px, 30vh, 280px); }
+  .table.kit-table.tall { height: clamp(186px, 33vh, 350px); }
+  .room-pool .cloth, .room-nine .cloth, .room-golf .cloth, .room-slide .cloth { --tall: 47vh; }
+  .room-cut .cloth, .room-carrom .cloth { --tall: 42vh; }
+  .room-bowling .cloth { --tall: 32vh; }
+  .room-poker .table.kit-table.tall { height: 200px; }
+  .room-poker .poker-board { top: 48%; }
+  .room-truco .table.kit-table.tall, .room-crib .table.kit-table.tall { height: 230px; }
+  .room .letters { width: min(100%, 50vh); margin-inline: auto; }
+  .tricks .acts, .poker .acts { gap: 6px; }
+}

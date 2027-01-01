@@ -310,7 +310,7 @@ function Lobby({ room, act, busy }: { room: RoomView; act: (i: Record<string, un
       )}
       <div class="card lobby-choices">
         {sizes.length > 1 && (
-          <div class="choice" data-c="size"><span><Icon name="users" size={18} />{t('setup_players')}</span>
+          <div class={`choice${sizes.length > 5 ? ' wide' : ''}`} data-c="size"><span><Icon name="users" size={18} />{t('setup_players')}</span>
             {room.creator && room.you >= 0 ? <Segmented value={many} options={sizes.map((v) => ({ value: v, label: n(v) }))} onChange={(v) => act({ action: 'opts', size: v })} /> : <b>{n(many)}</b>}
           </div>
         )}
@@ -464,7 +464,7 @@ function Result({ room, act, busy, chat, onChat, voice }: { voice: VoiceState | 
       {room.game === 'chess' && room.state.result && <p class="hint">{t(`chess_${room.state.result}`)}</p>}
       {['wolf', 'council'].includes(room.game) && <p class="hint">{room.game === 'wolf' ? '🐺' : '🗡️'} {room.seats.map((s: any, i: number) => (room.state.roles?.[i] === 'wolf' || room.state.spies?.[i] === 1 ? seatName(s, t, n) : '')).filter(Boolean).join(t('comma'))}</p>}
       {room.game === 'oddword' && room.state.both && <p class="hint">🕵️ {t('odd_was', { name: seatName(room.seats[room.state.odd], t, n) })}: {room.state.both.map((w: string[]) => w[Math.max(0, ['en', 'fr', 'ru', 'fa'].indexOf(lang()))]).join(' / ')}</p>}
-      {room.state.pts && <Standings room={room} winners={res.winners} />}
+      {room.state.pts && room.state.active && <Standings room={room} winners={res.winners} />}
       {['spades', 'shelem', 'baloot'].includes(room.game) && <p class="hint">{t('score_line', { a: room.state.score[Math.max(room.you, 0) % 2], b: room.state.score[1 - (Math.max(room.you, 0) % 2)] })}</p>}
       {mine && room.gain && (room.gain.coins > 0 || room.gain.rating !== undefined) && (
         <div class="chips earned">

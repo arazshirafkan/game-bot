@@ -5,6 +5,8 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { CATEGORIES, GAMES } from '../tgcloud/lib/config.js';
+import { t } from '../tgcloud/lib/i18n/index.js';
+import { loadRoom, MODS, seatOf } from '../tgcloud/lib/rooms.js';
 import { mock, E, H, errors, users, browser, server, pageErrors, OUT, open, clientSays, until, onTop, shot, wait, outcome, scenario, rawDatabase, clock } from './ui-kit.mjs';
 
 // ---------- scenarios ----------
@@ -1055,6 +1057,36 @@ await scenario('the league, the groups\' table, the challenge of the day, the li
   await live.waitForSelector('.room-dots');
   await shot(live, '99-live-room');
   await live.context().close();
+});
+
+await scenario('the first games are played to the end: each shows its result; on a small phone too', async () => {
+  for (const [i, game] of ['ttt', 'bg', 'hokm', 'ludo', 'chess', 'reversi', 'dots', 'rps', 'haft', 'checkers', 'domino', 'sea', 'four', 'mancala', 'yacht', 'mines'].entries()) {
+    const p = await open(users.ali, { scheme: i % 2 ? 'dark' : 'light' });
+    await p.setViewportSize({ width: 360, height: 600 });
+    await p.waitForSelector('.covers');
+    await p.locator('.search input').fill(t('fa', `game_${game}`));
+    await p.locator('.cover').filter({ has: p.locator('b', { hasText: new RegExp(`^${t('fa', `game_${game}`)}$`) }) }).first().click();
+    await p.click('.with-bots');
+    await p.waitForSelector(`.room-${game}`);
+    const id = rawDatabase().prepare("SELECT id FROM rooms WHERE game = ? AND status = 'playing' ORDER BY created_at DESC, rowid DESC").get(game).id;
+    if (game === 'checkers') {
+      const [man, square] = await p.evaluate(() => ['.ck-sq .man', '.ck-sq.dark'].map((s) => document.querySelector(s).getBoundingClientRect().width));
+      assert.ok(man > square * 0.7, `a draughtsman fills its square: ${man} of ${square}`);
+    }
+    for (let k = 0; k < 9000; k += 1) {
+      const r = await loadRoom(id);
+      if (r.status !== 'playing') break;
+      const mod = MODS[game];
+      const seat = seatOf(r, users.ali.id);
+      const mine = (mod.waiting ? mod.waiting(r.state) : [mod.turn(r.state)]).includes(seat);
+      const init = { initData: { user: users.ali, auth_date: 1700000000 } };
+      if (mine) await E.move({ room: id, ver: r.ver, action: mod.auto(r.state, seat, Math.random) }, init).catch((e) => { if (e?.description !== 'STALE') throw e; });
+      else { clock.offset += 1; await E.getState({ room: id, since: -1 }, init); }
+    }
+    await p.waitForSelector('.result-emoji', { timeout: 9000 });
+    await onTop(p, '.overlay .sheet');
+    await p.context().close();
+  }
 });
 
 await scenario('no page errors, no server errors', async () => {

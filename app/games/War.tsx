@@ -268,7 +268,7 @@ function Gems({ room, busy, move }: BoardProps) {
     if (c >= 0 && c < S * S && beside(grab[0], c)) swap(grab[0], c);
   };
   const Team = ({ seat }: { seat: number }) => (
-    <div class={`team${seat === me ? ' own' : ''}`}>
+    <div class={`gem-team${seat === me ? ' own' : ''}`}>
       <div class="life"><i style={{ width: `${(pts[seat] / rules.gems.HP) * 100}%`, background: COLORS[seat ? 3 : 0] }} /><b>❤️ {n(pts[seat])}{s.shield[seat] ? ` · 🛡 ${n(s.shield[seat])}` : ''}{s.poison[seat] ? ' · ☠️' : ''}</b></div>
       {(s.teams[seat] as any[]).map((p, i) => {
         const full = p.charge >= rules.SPIRITS[p.id as 'ember'].need;

@@ -266,6 +266,9 @@ app's name, characters, texts or artwork. The covers in `app/art.js` and `app/ar
 - **Layers**: sheets (`.overlay`, z-index 40) lie above everything in `.app`. Don't give a parent of a sheet a
   z-index of its own: the chat bar once covered the invite buttons (`onTop` in `test/ui-kit.mjs` checks).
 - `APP_URL` in `lib/config.js` must be the address `push` prints (thumbnails, Play buttons).
+- CSS: one class name, one style sheet (`npm test` checks): `.man` of nine men's morris once shrank the draughtsmen.
+  Every board must fit a 360×600 screen with the player's own cards and the main button visible (`more.css`, end).
+- `createRoom` with `bots: true` starts a practice game at once (Setup's "Practise against bots").
 - CSS: a grid item with its own `aspect-ratio` is not stretched — square boards set
   `grid-template-rows/columns: repeat(n, 1fr)` on the board instead (see `.rv-board`, `.ch-board`).
 - Word lists: `npm run words -- <sources>` (`scripts/build-words.mjs`) regenerates `lib/words/*`.

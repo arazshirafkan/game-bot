@@ -43,14 +43,14 @@ export default function Rps({ room, busy, move }: BoardProps) {
     <div class="rps">
       <div class="rps-meta hint">{t('rps_round', { n: reveal ? reveal.round : s.round })} · {t('rps_first_to', { n: s.target })}</div>
       <div class={`rps-arena${reveal ? ' reveal' : ''}`} key={reveal ? `r${reveal.round}` : 'wait'}>
-        <div class={`rps-hand theirs${reveal && reveal.winner === other ? ' win' : ''}`}>
-          <span>{otherHand}</span>
-          <b class="ellipsis">{seatName(room.seats[other], t, n)}</b>
-        </div>
-        <div class="rps-vs">{reveal ? verdict : 'VS'}</div>
         <div class={`rps-hand mine${reveal && reveal.winner === me ? ' win' : ''}`}>
           <span>{myHand}</span>
           <b class="ellipsis">{room.you >= 0 ? t('lobby_you') : seatName(room.seats[me], t, n)}</b>
+        </div>
+        <div class="rps-vs">{reveal ? verdict : 'VS'}</div>
+        <div class={`rps-hand theirs${reveal && reveal.winner === other ? ' win' : ''}`}>
+          <span>{otherHand}</span>
+          <b class="ellipsis">{seatName(room.seats[other], t, n)}</b>
         </div>
       </div>
       <div class="rps-pips">

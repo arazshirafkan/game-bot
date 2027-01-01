@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createMockTelegram } from './mock-telegram.mjs';
 import { rawDatabase, setupDatabase } from '../server/sdk/db.mjs';
 import * as schema from '../tgcloud/schema.js';
-import { APP_URL, BEST_GAMES, GAMES } from '../tgcloud/lib/config.js';
+import { APP_URL, BEST_GAMES, GAMES, ROOM_GAMES } from '../tgcloud/lib/config.js';
 import * as bgRules from '../tgcloud/lib/games/backgammon.js';
 import * as hokmRules from '../tgcloud/lib/games/hokm.js';
 import { playSolo } from './solo-bots.mjs';
@@ -423,6 +423,16 @@ await scenario('backgammon: match length chosen by the creator, server dice, leg
 });
 
 // ---------- hokm ----------
+
+await scenario('practice against bots, chosen before the game: it starts at once, without a lobby, in every game', async () => {
+  for (const game of ROOM_GAMES) {
+    const r = ok(await api('createRoom', U.ali, { game, bots: true }));
+    assert.equal(r.status, 'playing', game);
+    assert.ok(r.seats.filter(Boolean).every((s) => s.me || s.bot), game);
+    ok(await api('roomAction', U.ali, { room: r.id, action: 'leave' }));
+  }
+  assert.equal(ok(await api('createRoom', U.ali, { game: 'chess', bots: true, match: true })).status, 'waiting', 'not while looking for people');
+});
 
 await scenario('hokm: bots only after the wait, by the creator; hands are hidden; follow suit is enforced; a full match is recorded', async () => {
   const a = ok(await api('createRoom', U.ali, { game: 'hokm' }));

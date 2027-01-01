@@ -106,7 +106,7 @@ function Pairs({ room, move }: BoardProps) {
     <div class="hf">
       <TablePlayers room={room} says={says} calm note={(x) => <span class="bar-note"><i style={{ width: `${(s.pts[x] / rules.PILE.length) * 100}%` }} /></span>} />
       <div class="race-top"><Left room={room} /><span class="chip">🀄 {n(pile.length)}</span><button class="chip brand" disabled={!live || !hints} onClick={look}>💡 {n(hints)}</button></div>
-      <div class="pile" dir="ltr">
+      <div class="pair-pile" dir="ltr">
         {pile.map((x) => tile(x, `${rules.isFree(on, x[0]) ? 'free' : ''}${sel === x[0] ? ' on' : ''}${hint.includes(x[0]) ? ' hint' : ''}`))}
         {gone.map((x) => tile(x, 'gone'))}
       </div>

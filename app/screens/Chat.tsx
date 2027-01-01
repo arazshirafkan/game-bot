@@ -33,7 +33,7 @@ export function ChatBar({ chat, on, setOn, onOpen }: { chat: ChatState; on: bool
     <>
     <button class={`chat-bar${chat.unread ? ' fresh' : ''}`} onClick={() => { haptic.tap(); onOpen(); }} aria-label={t('chat')}>
       <Icon name="chat" size={18} />
-      <span class="ellipsis">{last ? <><b>{last.me ? t('lobby_you') : last.name}:</b> <bdi>{textOf(last)}</bdi></> : t('chat_hint')}</span>
+      <span class="ellipsis">{last ? <><b>{last.me ? t('lobby_you') : last.name}:</b> <bdi>{textOf(last)}</bdi></> : t('chat')}</span>
       {chat.unread > 0 && <i class="badge">{n(chat.unread)}</i>}
     </button>
     <button class="help-btn chat-toggle" aria-label={t('chat_off')} title={t('chat_off')} onClick={() => { haptic.select(); setOn(false); }}><Icon name="chatoff" size={18} /></button>

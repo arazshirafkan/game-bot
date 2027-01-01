@@ -64,7 +64,7 @@ function Letters({ room, busy, move }: BoardProps) {
             const l = s.board[c] !== '.' ? s.board[c] : put[c] !== undefined ? hand[put[c]] : '';
             const b = s.bonus[c];
             return (
-              <button key={c} data-c={c} onClick={() => tapCell(c)} class={l ? `tile${put[c] !== undefined ? ' mine' : ''}${fresh.includes(c) ? ' fresh' : ''}` : `sq b${b === '3' ? 'tw' : b === '2' ? 'dw' : b === 't' ? 'tl' : b === 'd' ? 'dl' : ''}`}>
+              <button key={c} data-c={c} onClick={() => tapCell(c)} class={l ? `lt${put[c] !== undefined ? ' mine' : ''}${fresh.includes(c) ? ' fresh' : ''}` : `sq b${b === '3' ? 'tw' : b === '2' ? 'dw' : b === 't' ? 'tl' : b === 'd' ? 'dl' : ''}`}>
                 {l ? <>{l}<i>{n(s.value[l])}</i></> : b === '3' ? <small>{t('word_x', { n: 3 })}</small> : b === '2' ? (c === 60 ? '★' : <small>{t('word_x', { n: 2 })}</small>) : b === 't' ? <small>{t('letter_x', { n: 3 })}</small> : b === 'd' ? <small>{t('letter_x', { n: 2 })}</small> : ''}
               </button>
             );
@@ -75,7 +75,7 @@ function Letters({ room, busy, move }: BoardProps) {
       <p class="hint center turn-line">{animating ? ' ' : swap ? t('letters_swap_hint') : mine ? t('letters_hint') : turnLine(room)} · {t('letters_bag', { n: s.bag })}</p>
       {hand.length > 0 && (
         <div class="rack" dir={rtl ? 'rtl' : 'ltr'}>
-          {order.filter((i) => i < hand.length && !used.includes(i)).map((i) => <button key={i} data-i={i} class={`tile${sel === i || swap?.includes(i) ? ' on' : ''}`} onClick={() => tapLetter(i)}>{hand[i]}<i>{n(s.value[hand[i]])}</i></button>)}
+          {order.filter((i) => i < hand.length && !used.includes(i)).map((i) => <button key={i} data-i={i} class={`lt${sel === i || swap?.includes(i) ? ' on' : ''}`} onClick={() => tapLetter(i)}>{hand[i]}<i>{n(s.value[hand[i]])}</i></button>)}
         </div>
       )}
       {room.status === 'playing' && me >= 0 && (

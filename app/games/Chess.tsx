@@ -105,7 +105,7 @@ export default function Chess({ room, busy, move }: BoardProps) {
           const target = targets.some((m) => m.to === sq);
           const last = st.last && (st.last.from === sq || st.last.to === sq);
           return (
-            <button key={sq} class={`ch-sq ${(r + c) % 2 ? 'dark' : 'light'}${sel === sq ? ' sel' : ''}${last ? ' last' : ''}${kingInCheck === sq ? ' check' : ''}`} onClick={() => tap(sq)}>
+            <button key={sq} class={`ch-sq ${(r + c) % 2 ? 'dark' : 'light'}${sel === sq ? ' sel' : ''}${last ? ' last' : ''}${kingInCheck === sq ? ' check' : ''}`} aria-label={`${'abcdefgh'[c]}${8 - r}`} onClick={() => tap(sq)}>
               {k % 8 === 0 && <span class="ch-rank">{8 - r}</span>}
               {k >= 56 && <span class="ch-file">{'abcdefgh'[c]}</span>}
               {p !== '.' && <span key={`${p}${st.last && st.last.to === sq ? st.seq : ''}`} class={`ch-piece${st.last && st.last.to === sq ? ' moved' : ''}`}><Piece p={p} /></span>}

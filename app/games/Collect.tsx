@@ -200,7 +200,7 @@ function SpanishCard({ card, cls = '', style, onClick }: { card: string; cls?: s
   );
 }
 
-const CALLS: Record<string, string> = { envido: 'Envido', real: 'Real envido', falta: 'Falta envido', truco: 'Truco!', retruco: 'Retruco!', vale4: 'Vale cuatro!' };
+const callName = (c: string) => t(`tc_${c}`);
 function Truco({ room, busy, move }: BoardProps) {
   const s = room.state;
   const me = Math.max(room.you, 0);
@@ -211,9 +211,9 @@ function Truco({ room, busy, move }: BoardProps) {
   const animating = useReplay(room, (e) => {
     if (e.type === 'play') { setBoard((b) => b.map((x, i) => (i === e.seat ? x.concat([e.card]) : x))); haptic.soft(); return e.seat === room.you ? 200 : 700; }
     if (e.type === 'trick') return 500;
-    if (e.type === 'call') { say(e.seat, CALLS[e.what]); if (e.seat !== room.you) haptic.warning(); return e.seat === room.you ? 0 : 800; }
+    if (e.type === 'call') { say(e.seat, callName(e.what)); if (e.seat !== room.you) haptic.warning(); return e.seat === room.you ? 0 : 800; }
     if (e.type === 'yes' || e.type === 'no') { say(e.seat, t(e.type === 'yes' ? 'truco_yes' : 'truco_no')); return 700; }
-    if (e.type === 'envido') { setBanner(`Envido: ${nameOf(room, e.w)} +${n(e.p)}${e.e ? ` (${n(e.e[e.w])}–${n(e.e[1 - e.w])})` : ''}`); return 2000; }
+    if (e.type === 'envido') { setBanner(`${callName('envido')}: ${nameOf(room, e.w)} +${n(e.p)}${e.e ? ` (${n(e.e[e.w])}–${n(e.e[1 - e.w])})` : ''}`); return 2000; }
     if (e.type === 'hand') { setBanner(`${nameOf(room, e.w)} +${n(e.p)}`); return 1900; }
     if (e.type === 'deal') { setBanner(''); setBoard([[], []]); }
     return 0;
@@ -229,24 +229,24 @@ function Truco({ room, busy, move }: BoardProps) {
   };
   const call = (type: string) => () => { haptic.medium(); move({ type }); };
   const canRaise = ask && (ask.type === 'truco' ? ask.stake < 4 : ask.stake < 7);
-  const raiseName = ask && (ask.type === 'truco' ? (ask.stake === 2 ? CALLS.retruco : CALLS.vale4) : ask.stake === 2 ? CALLS.real : CALLS.falta);
+  const raiseName = ask && callName(ask.type === 'truco' ? (ask.stake === 2 ? 'retruco' : 'vale4') : ask.stake === 2 ? 'real' : 'falta');
   const Line = ({ seat }: { seat: number }) => <div class="truco-line">{[0, 1, 2].map((i) => <span key={i} class={s.won[i] === seat && board[seat][i] ? 'win' : ''}>{board[seat][i] && <SpanishCard card={board[seat][i]} cls="fly" />}</span>)}</div>;
   return (
     <div class="hf">
-      <TablePlayers room={room} says={says} note={(x) => <>⭐ {n(s.pts[x])} / {n(rules.truco.TARGET)}{x === s.mano ? ' · mano' : ''}</>} />
+      <TablePlayers room={room} says={says} note={(x) => <>⭐ {n(s.pts[x])} / {n(rules.truco.TARGET)}{x === s.mano ? ` · ${t('tc_mano')}` : ''}</>} />
       <div class="table kit-table tall">
         <Line seat={1 - me} />
         <Line seat={me} />
         <div class="truco-stake">×{n(s.stake)}</div>
         <Banner text={banner} />
-        {!banner && <div class="hf-turn">{ask ? t('truco_asks', { name: nameOf(room, ask.by), what: CALLS[ask.type === 'truco' ? ['truco', 'retruco', 'vale4'][ask.stake - 2] : ({ 2: 'envido', 5: 'real', 7: 'falta' } as Record<number, string>)[ask.stake]] }) : mine ? t('turn_you') : turnLine(room)}</div>}
+        {!banner && <div class="hf-turn">{ask ? t('truco_asks', { name: nameOf(room, ask.by), what: callName(ask.type === 'truco' ? ['truco', 'retruco', 'vale4'][ask.stake - 2] : ({ 2: 'envido', 5: 'real', 7: 'falta' } as Record<number, string>)[ask.stake]) }) : mine ? t('turn_you') : turnLine(room)}</div>}
       </div>
       <div class="acts row">
         {ask && <Button kind="secondary" disabled={busy} onClick={call('no')}>{t('truco_no')}</Button>}
         {ask && canRaise && <Button kind="secondary" disabled={busy} onClick={call('raise')}>{raiseName}</Button>}
         {ask && <Button disabled={busy} onClick={call('yes')}>{t('truco_yes')}</Button>}
-        {mine && !ask && rules.truco.canEnvido(s, room.you) && <Button kind="secondary" disabled={busy} onClick={call('envido')}>Envido · {n(s.mine)}</Button>}
-        {mine && !ask && rules.truco.canRaise(s, room.you) && <Button kind="secondary" disabled={busy} onClick={call('truco')}>{[CALLS.truco, CALLS.retruco, CALLS.vale4][s.stake - 1]}</Button>}
+        {mine && !ask && rules.truco.canEnvido(s, room.you) && <Button kind="secondary" disabled={busy} onClick={call('envido')}>{callName('envido')} · {n(s.mine)}</Button>}
+        {mine && !ask && rules.truco.canRaise(s, room.you) && <Button kind="secondary" disabled={busy} onClick={call('truco')}>{callName(['truco', 'retruco', 'vale4'][s.stake - 1])}</Button>}
         {mine && !ask && <Button kind="ghost" disabled={busy} onClick={call('fold')}>{t('poker_fold')}</Button>}
       </div>
       {room.you >= 0 && <Hand cards={s.hands[room.you] || []} sel={sel ? [sel] : []} live={mine && !ask} onTap={tap} face={SpanishCard} dealKey={s.hand} />}

@@ -46,7 +46,7 @@ function Go({ room, busy, move }: BoardProps) {
             const own = over && s.owner[i] !== '.' && (s.board[i] === '.' || dead) ? Number(s.owner[i]) : -1;
             return (
               <g key={i}>
-                {c !== '.' && <g opacity={dead ? 0.35 : 1} class="stone"><circle cx={x + 0.4} cy={y + 0.7} r="4.5" fill="#000" opacity=".22" /><circle cx={x} cy={y} r="4.5" fill={Number(c) === s.black ? '#1d1c22' : '#fbfaf5'} /><circle cx={x - 1.4} cy={y - 1.6} r="1.4" fill="#fff" opacity={Number(c) === s.black ? 0.28 : 0.95} />{s.last === i && <circle cx={x} cy={y} r="1.7" fill="none" stroke={Number(c) === s.black ? '#fff' : '#e23b4e'} stroke-width=".8" />}</g>}
+                {c !== '.' && <g opacity={dead ? 0.35 : 1} class="set-down"><circle cx={x + 0.4} cy={y + 0.7} r="4.5" fill="#000" opacity=".22" /><circle cx={x} cy={y} r="4.5" fill={Number(c) === s.black ? '#1d1c22' : '#fbfaf5'} /><circle cx={x - 1.4} cy={y - 1.6} r="1.4" fill="#fff" opacity={Number(c) === s.black ? 0.28 : 0.95} />{s.last === i && <circle cx={x} cy={y} r="1.7" fill="none" stroke={Number(c) === s.black ? '#fff' : '#e23b4e'} stroke-width=".8" />}</g>}
                 {own >= 0 && <rect x={x - 1.5} y={y - 1.5} width="3" height="3" rx=".5" fill={own === s.black ? '#1d1c22' : '#fbfaf5'} />}
               </g>
             );
@@ -170,7 +170,7 @@ function Mill({ room, busy, move }: BoardProps) {
   const ring = (k: number) => { const a = 11 + (3 - k) * 13; return <rect key={k} x={a} y={a} width={100 - 2 * a} height={100 - 2 * a} />; };
   return (
     <div class="hf">
-      <TablePlayers room={room} says={says} note={(x) => <><i class="man" style={{ background: MEN[x] }} /> {n(s.board.filter((c: number) => c === x).length + s.hand[x])}{s.hand[x] > 0 ? ` (+${n(s.hand[x])})` : ''}</>} />
+      <TablePlayers room={room} says={says} note={(x) => <><i class="mill-man" style={{ background: MEN[x] }} /> {n(s.board.filter((c: number) => c === x).length + s.hand[x])}{s.hand[x] > 0 ? ` (+${n(s.hand[x])})` : ''}</>} />
       <div class="cloth cloth-mill">
         <Scene w={100} h={100} onDown={mine ? tap : undefined}>
           <rect width="100" height="100" fill="#d9a25b" />
@@ -182,7 +182,7 @@ function Mill({ room, busy, move }: BoardProps) {
                 <circle cx={x} cy={y} r="1.9" fill="#5b3413" />
                 {goals.includes(i) && <circle cx={x} cy={y} r="3.6" class="mill-goal" />}
                 {c >= 0 && (
-                  <g class="stone">
+                  <g class="set-down">
                     <circle cx={x + 0.5} cy={y + 0.9} r="5" fill="#000" opacity=".25" />
                     <circle cx={x} cy={y} r="5" fill={MEN[c]} stroke={c ? '#000' : '#c9b48c'} stroke-width=".5" />
                     <circle cx={x} cy={y} r="3.2" fill="none" stroke={c ? '#5a5468' : '#d8c7a2'} stroke-width=".7" />
@@ -312,7 +312,7 @@ function Five({ room, busy, move }: BoardProps) {
             if (c === '.') return null;
             const [x, y] = lineAt(i);
             const dark = Number(c) === s.black;
-            return <g key={i} class="stone"><circle cx={x + 0.3} cy={y + 0.5} r={r} fill="#000" opacity=".22" /><circle cx={x} cy={y} r={r} fill={dark ? '#1d1c22' : '#fbfaf5'} /><circle cx={x - 1} cy={y - 1.1} r="1" fill="#fff" opacity={dark ? 0.28 : 0.95} />{s.last === i && !ends && <circle cx={x} cy={y} r="1.1" fill={dark ? '#fff' : '#e23b4e'} />}</g>;
+            return <g key={i} class="set-down"><circle cx={x + 0.3} cy={y + 0.5} r={r} fill="#000" opacity=".22" /><circle cx={x} cy={y} r={r} fill={dark ? '#1d1c22' : '#fbfaf5'} /><circle cx={x - 1} cy={y - 1.1} r="1" fill="#fff" opacity={dark ? 0.28 : 0.95} />{s.last === i && !ends && <circle cx={x} cy={y} r="1.1" fill={dark ? '#fff' : '#e23b4e'} />}</g>;
           })}
           {ends && <path d={`M${ends[0]}L${ends[1]}`} stroke="#ff3b57" stroke-width="1.6" stroke-linecap="round" class="five-line" />}
           {pick >= 0 && <circle cx={lineAt(pick)[0]} cy={lineAt(pick)[1]} r={r} fill={room.you === s.black ? '#1d1c22' : '#fbfaf5'} opacity=".62" stroke="#7b5cff" stroke-width=".8" />}

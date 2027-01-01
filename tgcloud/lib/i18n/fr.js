@@ -1534,4 +1534,12 @@ export default {
   relay_heart: 'Donnez un cœur à ce que vous préférez',
   relay_like: 'Donner un cœur',
   odd_vote: 'Vote',
+  tc_envido: 'Envido',
+  tc_real: 'Real envido',
+  tc_falta: 'Falta envido',
+  tc_truco: 'Truco !',
+  tc_retruco: 'Retruco !',
+  tc_vale4: 'Vale cuatro !',
+  tc_mano: 'commence',
+  setup_bots: 'S\'entraîner contre des bots',
 };

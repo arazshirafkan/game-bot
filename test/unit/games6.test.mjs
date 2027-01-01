@@ -1,6 +1,7 @@
 // The rules of the arcade, the newer cue games, flick football, Baloot, the word quartet and quick wits that are
 // easy to get wrong (games4.test.mjs plays each of them through with its bots).
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { test } from 'node:test';
 import * as arcade from '../../tgcloud/lib/games/arcade.js';
 import { five, flood, LN, shutOut, SP, spilled } from '../../tgcloud/lib/games/boards.js';
@@ -284,6 +285,19 @@ test('name, city, animal: letters with enough words, points, refusing an answer'
   for (const i of [0, 1, 2]) s = bac.act(s, i, { type: 'ready' }).state;
   assert.equal(s.phase, 'show');
   assert.deepEqual(s.add, [[5, 5, 15, 15, 15, 15], [5, 0, 0, 0, 0, 0], [10, 5, 0, 0, 0, 0], null, null, null, null, null]);
+});
+
+test('a class has its look in one style sheet: another game\'s class of the same name once made the draughtsmen tiny', () => {
+  const dir = new URL('../../app/styles/', import.meta.url);
+  const at = {};
+  for (const f of fs.readdirSync(dir)) {
+    const css = fs.readFileSync(new URL(f, dir), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (!/(^|[;\s])(width|height|display|padding|background|aspect-ratio|inset)\s*:/.test(m[2])) continue;
+      for (const s of m[1].split(',').map((x) => x.trim())) if (/^\.[\w-]+$/.test(s)) (at[s] ||= new Set()).add(f);
+    }
+  }
+  assert.deepEqual(Object.entries(at).filter(([, f]) => f.size > 1).map(([c, f]) => `${c}: ${[...f]}`), []);
 });
 
 test('the drawing relay: each step goes to the next one, only the last step is seen, hearts decide', () => {

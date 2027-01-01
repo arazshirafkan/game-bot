@@ -998,23 +998,23 @@
   stroke-dasharray: none;
 }
 
-.pens {
+.pen-dots {
   display: inline-flex;
   gap: 3px;
 }
 
-.pens i {
+.pen-dots i {
   width: 9px;
   height: 9px;
   border-radius: 50%;
   background: var(--surface-2);
 }
 
-.pens .in {
+.pen-dots .in {
   background: var(--ok);
 }
 
-.pens .out {
+.pen-dots .out {
   background: var(--bad);
 }
 

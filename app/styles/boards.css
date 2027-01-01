@@ -55,7 +55,7 @@
   background: #7cc0f5;
 }
 
-.tile {
+.lt {
   position: relative;
   background: linear-gradient(160deg, #fff3d6, #f1d59c);
   color: #3a2410;
@@ -63,7 +63,7 @@
   text-transform: uppercase;
 }
 
-.tile i {
+.lt i {
   position: absolute;
   inset-block-end: 2px;
   inset-inline-end: 3px;
@@ -71,12 +71,12 @@
   opacity: 0.75;
 }
 
-.tile.mine {
+.lt.mine {
   background: linear-gradient(160deg, #e6dcff, #b9a1ff);
   box-shadow: 0 1.5px 0 #7b5cff;
 }
 
-.tile.fresh {
+.lt.fresh {
   outline: 2px solid #ffd447;
   outline-offset: -1px;
 }
@@ -88,7 +88,7 @@
   min-height: 50px;
 }
 
-.rack .tile {
+.rack .lt {
   width: min(13%, 48px);
   height: 48px;
   border-radius: 9px;
@@ -98,7 +98,7 @@
   transition: transform var(--fast) var(--ease);
 }
 
-.rack .tile i {
+.rack .lt i {
   font-size: 9.5px;
 }
 
@@ -259,7 +259,7 @@
   background: #c9984a;
 }
 
-.stone {
+.set-down {
   animation: pop 200ms var(--spring);
   transform-box: fill-box;
   transform-origin: center;
@@ -529,13 +529,13 @@
   }
 }
 
-.team {
+.gem-team {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
 }
 
-.team .life {
+.gem-team .life {
   grid-column: 1 / -1;
   position: relative;
   height: 20px;
@@ -560,7 +560,7 @@
   line-height: 20px;
 }
 
-.team > button {
+.gem-team > button {
   position: relative;
   display: flex;
   align-items: center;
@@ -575,32 +575,32 @@
   overflow: hidden;
 }
 
-.team svg {
+.gem-team svg {
   width: 28px;
   height: 28px;
   flex: none;
 }
 
-.team > button > i {
+.gem-team > button > i {
   position: absolute;
   inset: auto 0 0;
   height: 4px;
   background: var(--surface-2);
 }
 
-.team > button > i b {
+.gem-team > button > i b {
   display: block;
   height: 100%;
   background: linear-gradient(90deg, var(--brand), #ff4fb0);
   transition: width var(--slow) var(--ease);
 }
 
-.team .full {
+.gem-team .full {
   border-color: #ffc42e;
   box-shadow: 0 0 12px rgba(255, 196, 46, 0.55);
 }
 
-.team.own .full:not(:disabled) {
+.gem-team.own .full:not(:disabled) {
   animation: aim-gold 800ms var(--ease) infinite alternate;
 }
 
@@ -742,7 +742,7 @@
   background: #c98d45;
 }
 
-.man {
+.mill-man {
   display: inline-block;
   width: 10px;
   height: 10px;

@@ -5,13 +5,13 @@
 .chip.hurry { color: var(--bad); animation: pulse 1s infinite; }
 
 /* pairs */
-.pile { --u: min(calc((100vw - 32px) / 6.4), calc(56vh / 8.6), 66px); position: relative; align-self: center; width: calc(var(--u) * 6.2); height: calc(var(--u) * 1.18 * 7.2); touch-action: manipulation; }
+.pair-pile { --u: min(calc((100vw - 32px) / 6.4), calc(56vh / 8.6), 66px); position: relative; align-self: center; width: calc(var(--u) * 6.2); height: calc(var(--u) * 1.18 * 7.2); touch-action: manipulation; }
 .pile-tile { position: absolute; left: calc(var(--u) * (var(--x) + 0.04 * var(--z))); top: calc(var(--u) * 1.18 * (var(--y) + 0.1) - var(--u) * 0.11 * var(--z)); z-index: calc(var(--z) + 1); width: calc(var(--u) * 0.97); height: calc(var(--u) * 1.14); border-radius: 9px; background: linear-gradient(#fffdf6, #f3e7cc); box-shadow: 0 4px 0 #b98e4c, 0 6px 7px rgba(0, 0, 0, 0.28); font-size: calc(var(--u) * 0.56); line-height: 1; filter: brightness(0.7) saturate(0.75); transition: transform 0.15s, filter 0.2s; }
 .pile-tile.free { filter: none; }
 .pile-tile.on { transform: translateY(-5px) scale(1.06); background: linear-gradient(#fff6c9, #ffd86b); z-index: 6; }
 .pile-tile.hint { animation: pulse 0.7s infinite; background: #c9ffd9; }
 .pile-tile.gone { animation: gone 0.32s forwards; pointer-events: none; z-index: 8; filter: none; }
-.pile { isolation: isolate; }
+.pair-pile { isolation: isolate; }
 
 /* battles */
 .battle-top { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }

@@ -1534,4 +1534,12 @@ export default {
   relay_heart: 'Отдайте сердечко лучшему',
   relay_like: 'Отдать сердечко',
   odd_vote: 'Голосование',
+  tc_envido: 'Энвидо',
+  tc_real: 'Реал энвидо',
+  tc_falta: 'Фальта энвидо',
+  tc_truco: 'Труко!',
+  tc_retruco: 'Ретруко!',
+  tc_vale4: 'Вале куатро!',
+  tc_mano: 'ведёт',
+  setup_bots: 'Тренировка с ботами',
 };

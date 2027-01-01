@@ -73,7 +73,8 @@ export async function createRoom(input, env) {
   }
   const id = newRoomId();
   await ensureRoom({ id, game: input.game, creator: env.user.user_id, chat: opts.match ? null : env.chat, lang: env.user.lang, opts });
-  const res = await mutate(id, joinChange(await asSeat(env.from, env.user.user_id), opts.match ? null : env.chat, Math.random, env.now));
+  let res = await mutate(id, joinChange(await asSeat(env.from, env.user.user_id), opts.match ? null : env.chat, Math.random, env.now));
+  if (input.bots === true && !opts.match && res.room.status === 'waiting') res = await mutate(id, actionChange(env.user.user_id, { action: 'bots' }, Math.random, env.now, true));
   await setRoom(env.user.user_id, payloadFor(res.room.game, id));
   return view(res.room, env.user.user_id, env.now);
 }

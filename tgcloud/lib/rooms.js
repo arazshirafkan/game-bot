@@ -739,7 +739,8 @@ export function tickChange(rng, t, userId = 0) {
 }
 
 /* Lobby and end-of-game actions: leave, seat, opts, start, bots, rematch. */
-export function actionChange(userId, input, rng, t) {
+/* `alone`: whoever chose to play against bots before the room was made waits for nobody. */
+export function actionChange(userId, input, rng, t, alone = false) {
   return (room) => {
     const seat = seatOf(room, userId);
     const mod = MODS[room.game];
@@ -833,7 +834,7 @@ export function actionChange(userId, input, rng, t) {
         /* bots take every seat nobody has opened; in Hokm only after the wait for real players */
         if (room.status !== 'waiting' || room.opts.match || room.opts.cup) throw new RoomError('BAD_ACTION');
         if (leader(room) !== userId || seat < 0) throw new RoomError('NOT_CREATOR');
-        if (room.game === 'hokm' && slotsOf(room).length === 4 && t < room.createdAt + HOKM_BOTS_AFTER_SEC) throw new RoomError('TOO_EARLY');
+        if (!alone && room.game === 'hokm' && slotsOf(room).length === 4 && t < room.createdAt + HOKM_BOTS_AFTER_SEC) throw new RoomError('TOO_EARLY');
         let k = 0;
         const wanted = Math.max(0, (room.opts.size || mod.BOT_FILL || mod.SEATS) - room.seats.filter(present).length);
         const slots = slotsOf(room);

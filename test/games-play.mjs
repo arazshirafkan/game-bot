@@ -282,7 +282,7 @@ export const PLAY = {
     const a = c.mod.auto(r.state, c.seat, Math.random);
     if (a.type === 'play') {
       for (const [cell, l] of a.tiles) {
-        await c.p.locator('.rack .tile').filter({ hasText: new RegExp(`^${l}`, 'i') }).first().click();
+        await c.p.locator('.rack .lt').filter({ hasText: new RegExp(`^${l}`, 'i') }).first().click();
         await c.p.locator(`.letters [data-c="${cell}"]`).click();
       }
       await c.shot('1b-laid');
@@ -290,8 +290,8 @@ export const PLAY = {
     }
     if (!(await myMove(c, '.rack'))) return;
     await c.p.locator('.acts .btn').first().click();
-    await c.p.locator('.rack .tile').nth(0).click();
-    await c.p.locator('.rack .tile').nth(2).click();
+    await c.p.locator('.rack .lt').nth(0).click();
+    await c.p.locator('.rack .lt').nth(2).click();
     await made(c, 'swap', () => c.p.click(primary));
   },
   async wordhunt(c) {

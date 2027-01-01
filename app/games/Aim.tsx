@@ -274,7 +274,7 @@ function Penalty({ room, busy, move }: BoardProps) {
   const waits = room.you >= 0 && room.status === 'playing' && !animating && !mine;
   return (
     <div class="hf">
-      <TablePlayers room={room} says={says} note={(x) => <span class="pens">{Array.from({ length: Math.max(5, s.shots[x].length) }, (_, i) => <i key={i} class={s.shots[x][i] === undefined ? '' : s.shots[x][i] ? 'in' : 'out'} />)}</span>} />
+      <TablePlayers room={room} says={says} note={(x) => <span class="pen-dots">{Array.from({ length: Math.max(5, s.shots[x].length) }, (_, i) => <i key={i} class={s.shots[x][i] === undefined ? '' : s.shots[x][i] ? 'in' : 'out'} />)}</span>} />
       <div class={`cloth cloth-penalty${kicks ? ' live' : ''}`}>
         <Scene w={320} h={290} {...(kicks ? bind : {})}>
           <rect width="320" height="290" fill="#2c9a4b" /><rect width="320" height="120" fill="#17244f" />

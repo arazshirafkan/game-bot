@@ -104,7 +104,7 @@ export default function Tricks({ room, busy, move }: BoardProps) {
 
   const waiting = !animating && room.status === 'playing' && !mine && (s.phase === 'pass' ? t('hearts_wait') : s.phase !== 'play' ? turnLine(room) : '');
   return (
-    <div class={`hokm tricks tricks-${g}`}>
+    <div class={`hokm tricks tricks-${g}${playing || s.phase === 'play' ? '' : ' calling'}`}>
       {g === 'predict' && (
         <div class="hokm-score">
           <div class="team-score"><span>{t('hand_n_of', { n: s.hand, m: rules.SIZES.length })}</span></div>
