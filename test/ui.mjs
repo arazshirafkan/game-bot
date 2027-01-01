@@ -876,6 +876,182 @@ await scenario('a voice room and a tournament through the UI', async () => {
   for (const p of [sam, ali]) await p.context().close();
 });
 
+const asUser = (user) => ({ initData: { user, auth_date: 1700000000 } });
+
+await scenario('a day per move, chosen before the game; it stands on the home screen; a move taken back, a reaction, a draw agreed on, and the game watched again', async () => {
+  const sam = await open(users.sam);
+  await sam.click('.cover:has-text("Chess")');
+  await sam.click('.choice[data-c="pace"] button:has-text("A day")');
+  assert.equal(await sam.locator('.setup .choice[data-c="voice"]').count(), 0);
+  await onTop(sam, '.sheet.setup');
+  await shot(sam, '80-setup-slow');
+  await sam.click('.setup .btn:has-text("friends")');
+  await sam.waitForSelector('.lobby');
+  await shot(sam, '81-lobby-slow');
+  const { id } = rawDatabase().prepare("SELECT id FROM rooms WHERE opts LIKE '%slow%' ORDER BY created_at DESC, rowid DESC LIMIT 1").get();
+  const ali = await open(users.ali, { start: `s_${id}` });
+  await ali.waitForSelector('.ch-board');
+  await sam.waitForSelector('.ch-board');
+  const whites = await sam.locator('.turn-banner.mine').count();
+  const [w, b] = whites ? [sam, ali] : [ali, sam];
+  const first = async () => {
+    const st = await E.getState({ room: id }, asUser(whites ? users.sam : users.ali));
+    return E.move({ room: id, ver: st.ver, action: { type: 'move', from: 52, to: 36 } }, asUser(whites ? users.sam : users.ali));
+  };
+  await first();
+  await w.waitForSelector('.help-btn.ask');
+  await w.click('.help-btn.ask');
+  await onTop(w, '.sheet');
+  await shot(w, '82-ask');
+  await w.locator('.sheet .btn:has(svg)').last().click();
+  await w.waitForSelector('.asked.mine');
+  await b.waitForSelector('.asked.card');
+  await shot(b, '83-asked');
+  await b.locator('.asked .btn').first().click();
+  await w.waitForSelector('.turn-banner.mine');
+  await first();
+  await b.waitForSelector('.turn-banner.mine');
+  await b.click('.help-btn.react');
+  await b.locator('.wave-row button').nth(2).click();
+  await w.waitForSelector('.waves i');
+  await shot(w, '84-wave');
+  const nina = await open(users.nina, { start: `s_${id}` });
+  await nina.waitForSelector('.chip.watch');
+  await sam.waitForSelector('.chip.watch', { timeout: 12000 });
+  await shot(nina, '85-watching');
+  await nina.context().close();
+  const home = await open(users.sam);
+  await home.waitForSelector('.my-games .list-item');
+  await shot(home, '86-my-games');
+  await home.context().close();
+  const st = await E.getState({ room: id }, asUser(whites ? users.ali : users.sam));
+  await E.move({ room: id, ver: st.ver, action: { type: 'move', from: 12, to: 28 } }, asUser(whites ? users.ali : users.sam));
+  await E.roomAction({ room: id, action: 'ask', what: 'draw' }, asUser(users.ali));
+  await sam.waitForSelector('.asked.card', { timeout: 12000 });
+  await sam.locator('.asked .btn').first().click();
+  await sam.waitForSelector('.result-emoji');
+  await shot(sam, '87-agreed');
+  await sam.click('.btn:has-text("Watch again")');
+  await sam.waitForSelector('.tape-bar');
+  await sam.click('.tape-btn[data-go="next"]');
+  await sam.click('.tape-btn[data-go="end"]');
+  await wait(400);
+  await shot(sam, '88-tape');
+  await ali.context().close();
+  await sam.context().close();
+});
+
+await scenario('every recorded kind of game can be watched again, step by step, on its own board', async () => {
+  const { TAPED_GAMES, GAME_SEATS } = await import('../tgcloud/lib/config.js');
+  const { MODS } = await import('../tgcloud/lib/rooms.js');
+  const { keepGame } = await import('../tgcloud/lib/social.js');
+  const { seeded } = await import('../tgcloud/lib/games/util.js');
+  const names = ['Sam', 'Nina', 'علی', 'Kim'];
+  rawDatabase().prepare('DELETE FROM history').run();
+  await E.boot({}, asUser(users.sam));
+  for (const game of TAPED_GAMES.slice().reverse()) {
+    const mod = MODS[game];
+    const size = Math.min(4, GAME_SEATS[game][1]);
+    const seats = game === 'cut' ? [0, 1, 2] : Array.from({ length: size }, (_, i) => i);
+    const rng = seeded(5);
+    const first = mod.create({ seats, size: seats.length, lang: 'en' }, rng);
+    const acts = [];
+    let s = first;
+    for (let i = 0; i < 24 && !mod.outcome(s); i += 1) {
+      const seat = mod.turn(s);
+      const a = mod.auto(s, seat, rng);
+      const r = mod.act(s, seat, a, seeded(i), 0);
+      assert.equal(r.error, undefined, game);
+      acts.push([seat, a, i]);
+      s = r.state;
+    }
+    const all = Array.from({ length: mod.SEATS }, (_, i) => (seats.includes(i) ? { id: i ? -i : users.sam.id, name: names[i], bot: i > 0 } : null));
+    await keepGame({ game, seats: all, hs: [0], result: { winners: [0], draw: false }, tape: { first, acts }, people: false }, Math.floor(Date.now() / 1000));
+  }
+  const sam = await open(users.sam);
+  await sam.click('.tabbar button:nth-child(4)');
+  await sam.waitForSelector('.history .list-item');
+  await shot(sam, '89-history');
+  const errorsBefore = pageErrors.length;
+  for (let i = 0; i < TAPED_GAMES.length; i += 1) {
+    if (i >= 5) await sam.click('.history .more');
+    await sam.locator('.history .list-item').nth(i).click();
+    await sam.waitForSelector(`.room-${TAPED_GAMES[i]} .tape-bar`);
+    for (const go of ['next', 'next', 'next', 'prev', 'next', 'end']) { await sam.click(`.tape-btn[data-go="${go}"]`); await wait(60); }
+    await wait(500);
+    assert.equal(pageErrors.length, errorsBefore, `${TAPED_GAMES[i]}: ${pageErrors.slice(errorsBefore).join()}`);
+    await shot(sam, `tape-${TAPED_GAMES[i]}`);
+    await clientSays(sam, 'back_button_pressed');
+    await sam.waitForSelector('.history .list-item');
+  }
+  await sam.context().close();
+});
+
+await scenario('the league, the groups\' table, the challenge of the day, the link that brings friends, sounds and larger text', async () => {
+  const r = await E.createRoom({ game: 'ttt' }, asUser(users.sam));
+  await E.joinRoom({ room: r.id, game: 'ttt' }, asUser(users.nina));
+  await E.roomAction({ room: r.id, action: 'leave' }, asUser(users.nina));
+  await E.social({ do: 'clubNew', name: 'Night owls', icon: '🌙' }, asUser(users.sam));
+  const sam = await open(users.sam);
+  await sam.waitForSelector('.challenge');
+  await sam.click('.challenge-text');
+  await onTop(sam, '.challenge .sheet');
+  await sam.click('.challenge .sheet .btn');
+  await sam.evaluate(() => document.querySelector('.challenge').scrollIntoView({ block: 'center' }));
+  await wait(300);
+  await shot(sam, '90-challenge');
+  await sam.click('.challenge > .btn');
+  await sam.waitForSelector('.solo .chip.gold');
+  await wait(400);
+  await shot(sam, '91-challenge-game');
+  const run = () => rawDatabase().prepare('SELECT * FROM fusion_runs WHERE user_id = ? AND day > 0').all(users.sam.id);
+  assert.equal(run().length, 1);
+  await sam.reload();
+  await sam.click('.challenge > .btn');
+  await sam.waitForSelector('.solo .chip.gold');
+  assert.equal(run().length, 1, 'the same try goes on');
+  await clientSays(sam, 'back_button_pressed');
+  await sam.click('.tabbar button:nth-child(2)');
+  await sam.click('.segmented button:has-text("League")');
+  await sam.waitForSelector('.league');
+  await shot(sam, '92-league');
+  await sam.click('.segmented button:has-text("Groups")');
+  await sam.waitForSelector('.list-item:has-text("Night owls")');
+  await shot(sam, '93-groups');
+  await sam.click('.tabbar button:nth-child(3)');
+  await sam.waitForSelector('.refer .btn:not([disabled])');
+  await shot(sam, '94-refer');
+  await sam.click('.refer .btn');
+  await until(() => sam.events.some((e) => e.type === 'web_app_open_tg_link' && /share/.test(e.data.path_full) && /i_[A-Z2-9]{8}/.test(decodeURIComponent(e.data.path_full))));
+  await sam.click('.tabbar button:nth-child(5)');
+  await sam.click('[data-set="st_big"]');
+  assert.ok(await sam.evaluate(() => document.documentElement.hasAttribute('data-big')));
+  await wait(200);
+  await shot(sam, '95-settings-big');
+  assert.ok(await sam.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'nothing sticks out with larger text');
+  await sam.click('.tabbar button:nth-child(1)');
+  await sam.waitForSelector('.cover');
+  await shot(sam, '96-home-big');
+  await sam.context().close();
+  /* somebody new, by Sam's link */
+  const fresh = { id: 900000055, first_name: 'Zoe', language_code: 'en' };
+  for (const ch of mock.state.channels.values()) ch.members.add(fresh.id);
+  const zoe = await open(fresh, { start: `i_${await codeOf(users.sam)}` });
+  await zoe.waitForSelector('.toast:has-text("Welcome")');
+  await shot(zoe, '97-came-by');
+  await zoe.context().close();
+  const live = await open(users.ali);
+  const g = await E.createRoom({ game: 'dots', match: true, size: 2 }, asUser(users.sam));
+  await E.createRoom({ game: 'dots', match: true, size: 2 }, asUser(users.nina));
+  await live.click('.live-link');
+  await live.waitForSelector(`.live-list [data-room="${g.id}"]`);
+  await shot(live, '98-live');
+  await live.click(`.live-list [data-room="${g.id}"]`);
+  await live.waitForSelector('.room-dots');
+  await shot(live, '99-live-room');
+  await live.context().close();
+});
+
 await scenario('no page errors, no server errors', async () => {
   // Telegram's script logs this when the fallback test tries the inline chat picker on a launch without inline mode.
   const expected = /Inline mode is disabled for this bot/;

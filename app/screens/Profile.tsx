@@ -5,6 +5,7 @@ import { n, t } from '../i18n';
 import { call } from '../tg';
 import { Badges, Coins, Honors, LevelBar, mine, type MyPage, setMine, social } from '../social';
 import { Avatar, Button, GameArt, Icon, Spinner } from '../ui';
+import { History } from './Games';
 
 type Stat = { played: number; wins: number; losses: number; draws: number; score: number };
 
@@ -40,6 +41,7 @@ export function Profile() {
         <Button small kind="secondary" onClick={() => go({ name: 'shop' })}>✨ {t('so_shop')}</Button>
       </div>
       {page && <><div class="section-title">{t('so_badges')}</div><div class="card badge-card"><Badges page={page} /></div><div style={{ height: '12px' }} /><Honors page={page} /></>}
+      <History />
       {!games && <div class="center-pad"><Spinner /></div>}
       <div class="stack" style={{ marginTop: '14px' }}>
         {games && !GAMES.some((g) => games[g]) && <p class="hint center">{t('lb_empty')}</p>}

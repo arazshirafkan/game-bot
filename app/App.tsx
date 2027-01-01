@@ -2,11 +2,12 @@
 // or the owner's broadcast page), keeps a navigation stack wired to Telegram's BackButton (on the website:
 // the browser's history and a back button of its own), and turns swipe-to-close off while a game is open.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { parsePayload, payloadFor } from '../tgcloud/lib/payload.js';
+import { inviterOf, parsePayload, payloadFor } from '../tgcloud/lib/payload.js';
 import { type Account, AppCtx, type Ctx, type Me, type Route, SOLO_GAMES, type Tab } from './ctx';
 import { n, setLang, t } from './i18n';
 import { Broadcast } from './screens/Broadcast';
 import { CupScreen } from './screens/Cup';
+import { LiveScreen, Replay } from './screens/Games';
 import { Home } from './screens/Home';
 import { JoinGate } from './screens/JoinGate';
 import { Login } from './screens/Login';
@@ -20,7 +21,8 @@ import { Solo } from './screens/Solo';
 import { Talk } from './screens/Talk';
 import { inbox, loadInbox, loadMine, PlayerSheet, waitingFor } from './social';
 import { ApiError, call, findSite, launchLang, logEvent, onNotJoined, onSignedOut, onSite, setBack, setSwipes, startParam, webApp } from './tg';
-import { Icon, Spinner, Toasts } from './ui';
+import { Icon, Spinner, toast, Toasts } from './ui';
+import { COINS } from '../tgcloud/lib/config.js';
 
 type Boot = { me: Me; account?: Account; join: { ok: boolean; missing?: { title: string; url: string | null }[] } };
 
@@ -92,6 +94,9 @@ export function App() {
       setMissing(b.join.ok ? null : b.join.missing || []);
       setStack(firstRoute(b.me));
       setLogin(false);
+      /* a friend's link to the app itself: they ask to be friends, and both get coins with the first game */
+      const by = inviterOf(startParam());
+      if (by && b.join.ok) call<{ ok: boolean }>('social', { do: 'cameBy', code: by }).then((r) => { if (r.ok) toast(t('ref_hi', { n: COINS.welcome }), 'good'); }).catch(() => { /* an old link */ });
       quiet.current = true;
       const d = webApp?.initDataUnsafe || {};
       logEvent('boot', { start: startParam(), via: onSite ? 'site' : d.chat_type ? `link:${d.chat_type}` : d.query_id ? 'button' : 'other', joined: b.join.ok });
@@ -204,7 +209,11 @@ export function App() {
   } else if (top.name === 'tabs') {
     body = top.tab === 'home' ? <Home /> : top.tab === 'ranks' ? <Ranks /> : top.tab === 'social' ? <Social /> : top.tab === 'profile' ? <Profile /> : <Settings />;
   } else if (top.name === 'room') {
-    body = <Room key={top.room} game={top.game} roomId={top.room} />;
+    body = <Room key={top.room} game={top.game} roomId={top.room} watch={top.watch} />;
+  } else if (top.name === 'live') {
+    body = <LiveScreen />;
+  } else if (top.name === 'tape') {
+    body = <Replay key={top.id} id={top.id} />;
   } else if (top.name === 'chat') {
     body = <Talk key={top.ch} ch={top.ch} title={top.title} />;
   } else if (top.name === 'cup') {
@@ -214,7 +223,7 @@ export function App() {
   } else if (top.name === 'broadcast') {
     body = <Broadcast />;
   } else {
-    body = <Solo key={top.game} game={top.game} />;
+    body = <Solo key={`${top.game}${top.day || ''}`} game={top.game} day={top.day} />;
   }
   const tabs = top.name === 'tabs' && !missing;
 

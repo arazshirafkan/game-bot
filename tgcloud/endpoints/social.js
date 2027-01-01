@@ -5,7 +5,10 @@
 import { cleanText } from '../lib/chat.js';
 import * as clubs from '../lib/clubs.js';
 import { endpoint, fail } from '../lib/endpoint.js';
+import { botInfo, gameLink } from '../lib/links.js';
+import { invitePayload } from '../lib/payload.js';
 import * as social from '../lib/social.js';
+import { challenge } from '../lib/solo.js';
 import { getSettings } from '../lib/store.js';
 
 async function other(input) {
@@ -25,7 +28,7 @@ const ACTIONS = {
     const row = await other(input);
     const me = env.user.user_id;
     const list = await social.blockList(me);
-    return { ...(await social.pageOf(row, env.now)), me: idOf(row) === me, bond: idOf(row) === me ? 'me' : await social.bond(me, idOf(row)), blocked: list.some((b) => b.code === row.code) };
+    return { ...(await social.pageOf(row, env.now)), versus: await social.against(me, idOf(row)), me: idOf(row) === me, bond: idOf(row) === me ? 'me' : await social.bond(me, idOf(row)), blocked: list.some((b) => b.code === row.code) };
   },
   friend: async (input, env) => {
     const row = await other(input);
@@ -62,6 +65,17 @@ const ACTIONS = {
     return mine(env);
   },
   name: async (input, env) => { done(await social.rename(env.user.user_id, input.name, cleanText)); return mine(env); },
+  calls: async (input, env) => { await social.setCalls(env.user.user_id, input.on !== false); return { ok: true }; },
+  /* ---------- games: mine, those of others, those that are over ---------- */
+  games: async (input, env) => ({ list: await clubs.myGames(env) }),
+  live: async (input, env) => ({ list: await clubs.liveGames(env) }),
+  history: async (input, env) => ({ list: await social.historyOf(env.user.user_id) }),
+  tape: async (input, env) => { const r = await social.tapeOf(env.user.user_id, input.id); if (!r) throw fail('NO_TAPE'); return r; },
+  league: async (input, env) => ({ ...(await social.leaguePage(env.user.user_id, env.now)), clubs: await clubs.clubTable(env) }),
+  challenge: async (input, env) => challenge(env),
+  link: async (input, env) => ({ link: gameLink(await botInfo(env.tg), invitePayload((await social.profileOf(env.user.user_id)).code)) }),
+  /* came by a friend's link */
+  cameBy: async (input, env) => ({ ok: await social.cameBy(env.user, idOf(await other(input)), env.now) }),
   online: async (input, env) => { await social.setOnline(env.user.user_id, input.on !== false); return { ok: true }; },
 };
 

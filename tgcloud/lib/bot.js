@@ -20,7 +20,9 @@ import { joinKeyboard, joinStatus } from './join.js';
 import { botInfo, openButton, parsePayload } from './links.js';
 import * as mother from './mother.js';
 import { motherNotice, motherTrack } from './mothergate.js';
+import { inviterOf } from './payload.js';
 import { loadRoom } from './rooms.js';
+import { byCode, cameBy } from './social.js';
 import * as store from './store.js';
 import { answer, btn, createCtx, edit, esc, send, short, tryCall } from './tg.js';
 
@@ -156,6 +158,9 @@ async function handleMessage(ctx, message) {
   }
   /* /start <payload>: an invitation link (or a solo game's link) brought the user here */
   const payload = command && command.cmd === 'start' && parsePayload(command.args) ? command.args : '';
+  /* /start i_<code>: a friend's invitation to the bot itself */
+  const inviter = command && command.cmd === 'start' ? await byCode(inviterOf(command.args)) : null;
+  if (inviter) await cameBy(user, Number(inviter.user_id), store.nowSec());
   const join = await joinStatus(ctx, from.id);
   if (!join.ok) {
     await joinScreen(ctx, lang, from.id, join.missing, null, payload);

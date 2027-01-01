@@ -26,6 +26,9 @@
  *   ranked  with match: a duel of two real people that moves their rating of the month (lib/social.js); nobody stands in
  *   cup     a match of this tournament (lib/clubs.js): only the two in meta.who can take a seat
  *   open    (voice rooms) listed for everyone
+ *   pace    fast, calm or slow (config.js: PACES): the time for a move; slow: a day, and the room waits for days
+ * `meta.tape` records a game with nothing hidden (TAPED_GAMES): the first state and every move with the seed of its dice.
+ * From it a move is taken back, and the game can be watched again (social.js keeps it as `tapes`).
  * A game with OPEN (the voice room `talk`) runs from the first person on: others come and go while it does.
  *
  * What a rule module may add for games that aren't strictly one turn after another:
@@ -55,7 +58,7 @@ import * as mines from './games/mines.js';
 import * as reversi from './games/reversi.js';
 import * as sea from './games/sea.js';
 import * as yacht from './games/yacht.js';
-import { clone, logEvent } from './games/util.js';
+import { clone, logEvent, seeded } from './games/util.js';
 import { crib, gin, pasur, scat, truco } from './games/collect.js';
 import { blackjack, poker } from './games/poker.js';
 import { big2, bluff, durak, fish, maid, president, sevens } from './games/shed.js';
@@ -72,8 +75,8 @@ import { letters, quartet, wordhunt } from './games/wordplay.js';
 import { draw } from './games/draw.js';
 import { bingo, blanks, island, quips, trivia } from './games/party.js';
 import { council, wolf } from './games/secret.js';
-import { GAME_SEATS, GRACE_SEC, HOKM_BOTS_AFTER_SEC, MATCH_GONE_SEC, MATCH_WAIT_SEC, MAX_TIMEOUTS, POINTS, RANKED_GAMES, RESERVE_TTL, ROOM_IDLE_TTL, ROOM_KEEP_TTL, ROOM_WAIT_TTL, TALK_GONE_SEC, TALK_KEEP_SEC } from './config.js';
-import { afterGame } from './social.js';
+import { ASKS_MAX, DRAW_OFFERS, GAME_SEATS, GRACE_SEC, HOKM_BOTS_AFTER_SEC, MATCH_GONE_SEC, MATCH_WAIT_SEC, MAX_TIMEOUTS, PACE_GAMES, PACES, POINTS, RANKED_GAMES, RESERVE_TTL, ROOM_IDLE_TTL, ROOM_KEEP_TTL, ROOM_WAIT_TTL, SLOW_IDLE_TTL, SLOW_SEC, SLOW_WAIT_TTL, TAKE_BACKS, TALK_GONE_SEC, TALK_KEEP_SEC, TAPE_MAX, TAPE_TTL, TAPED_GAMES } from './config.js';
+import { afterGame, keepGame } from './social.js';
 import { bumpCounter, nowSec, recordResult } from './store.js';
 
 /* A voice room: no game, only people who talk; a tap sends a little picture to everyone. */
@@ -140,7 +143,7 @@ export async function loadRoom(id) {
 }
 
 /* The choices made before a game, checked. `match` rooms are found by comparing this text, so the order is fixed. */
-export function roomOpts(game, { size, voice, match, ranked, open } = {}) {
+export function roomOpts(game, { size, voice, match, ranked, open, pace } = {}) {
   const [min, max] = GAME_SEATS[game];
   const out = {};
   if (game === 'talk') return { voice: true, ...(open === true ? { open: true } : {}) };
@@ -155,6 +158,12 @@ export function roomOpts(game, { size, voice, match, ranked, open } = {}) {
     out.size = n;
   }
   if (voice === true) out.voice = true;
+  if (pace !== undefined && pace !== null && pace !== 'normal') {
+    /* strangers who look for a game are there now: nobody waits a day for them */
+    if (!Object.hasOwn(PACES, pace) || !PACE_GAMES.includes(game) || (match && pace === 'slow')) throw new RoomError('BAD_OPTS');
+    out.pace = pace;
+    if (pace === 'slow') delete out.voice;
+  }
   return out;
 }
 
@@ -173,14 +182,19 @@ export async function matchRooms(game, opts, t) {
   return rows.map((r) => ({ id: r.id, createdAt: Number(r.created_at), people: JSON.parse(r.seats).filter((s) => s && !s.bot).map((s) => s.id) }));
 }
 
+const SLOW = '%"pace":"slow"%';
+const isSlow = (room) => room.opts.pace === 'slow';
 /* Deletes or closes a few old rooms (called when a room is created). */
 async function sweep(t) {
-  await db.run(sql`DELETE FROM rooms WHERE id IN (SELECT id FROM rooms WHERE status = 'waiting' AND updated_at < ${t - ROOM_WAIT_TTL} LIMIT 20)`);
+  await db.run(sql`DELETE FROM rooms WHERE id IN (SELECT id FROM rooms WHERE status = 'waiting' AND updated_at < ${t - ROOM_WAIT_TTL} AND (opts NOT LIKE ${SLOW} OR updated_at < ${t - SLOW_WAIT_TTL}) LIMIT 20)`);
   await db.run(sql`DELETE FROM rooms WHERE id IN (SELECT id FROM rooms WHERE status IN ('finished', 'expired') AND updated_at < ${t - ROOM_KEEP_TTL} LIMIT 20)`);
   await db.run(sql`DELETE FROM voice_signals WHERE id IN (SELECT id FROM voice_signals WHERE at < ${t - 600} LIMIT 200)`);
   await db.run(sql`DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE at < ${t - ROOM_KEEP_TTL} AND substr(room, 2, 1) <> ':' LIMIT 200)`);
   await db.run(sql`DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE at < ${t - TALK_KEEP_SEC} LIMIT 50)`);
-  await db.run(sql`UPDATE rooms SET status = 'expired', ver = ver + 1 WHERE id IN (SELECT id FROM rooms WHERE status = 'playing' AND updated_at < ${t - ROOM_IDLE_TTL} LIMIT 20)`);
+  await db.run(sql`UPDATE rooms SET status = 'expired', ver = ver + 1 WHERE id IN (SELECT id FROM rooms WHERE status = 'playing' AND updated_at < ${t - ROOM_IDLE_TTL} AND (opts NOT LIKE ${SLOW} OR updated_at < ${t - SLOW_IDLE_TTL}) LIMIT 20)`);
+  await db.run(sql`DELETE FROM tapes WHERE id IN (SELECT id FROM tapes WHERE at < ${t - TAPE_TTL} LIMIT 20)`);
+  await db.run(sql`DELETE FROM history WHERE id IN (SELECT id FROM history WHERE at < ${t - TAPE_TTL} LIMIT 50)`);
+  await db.run(sql`DELETE FROM weeks WHERE id IN (SELECT id FROM weeks WHERE at < ${t - 70 * 86400} LIMIT 50)`);
 }
 
 /*
@@ -342,10 +356,43 @@ function start(room, rng, t) {
 function begin(room, mod, t) {
   room.status = 'playing';
   room.meta = { timeouts: new Array(mod.SEATS).fill(0), rematch: [], result: null, started: t, botAt: t + 3 };
+  if (TAPED_GAMES.includes(room.game)) room.meta.tape = { first: room.state, acts: [] };
   setClock(room, mod, t);
 }
 
-const secsOf = (mod, state) => (mod.turnSec ? mod.turnSec(state) : mod.TURN_SEC);
+function secsOf(room) {
+  const mod = MODS[room.game];
+  const sec = mod.turnSec && room.state ? mod.turnSec(room.state) : mod.TURN_SEC;
+  if (isSlow(room)) return SLOW_SEC;
+  return room.opts.pace ? Math.max(8, Math.round(sec * PACES[room.opts.pace])) : sec;
+}
+
+/* A move, made and recorded: a recorded one gets its chance from a seed, so it can be made again. Gives what the rules say. */
+function play(room, seat, action, rng, t) {
+  const mod = MODS[room.game];
+  const sec = t - (room.meta.clockAt || t);
+  const { tape } = room.meta;
+  if (!tape) return mod.act(room.state, seat, action, rng, sec);
+  const seed = Math.floor(rng() * 2147483647);
+  const dice = seeded(seed);
+  let used = false;
+  const r = mod.act(room.state, seat, action, () => { used = true; return dice(); }, sec);
+  if (!r.error) {
+    if (tape.acts.length >= TAPE_MAX) delete room.meta.tape;
+    else tape.acts.push(used ? [seat, action, seed] : [seat, action]);
+  }
+  return r;
+}
+/* The state after the first `n` moves of a tape. */
+export function rewind(game, tape, n = tape.acts.length) {
+  let state = tape.first;
+  for (const [seat, action, seed] of tape.acts.slice(0, n)) {
+    const r = MODS[game].act(state, seat, action, seeded(seed || 0), 0);
+    if (r.error) throw new Error(`tape of ${game}: ${r.error}`);
+    state = r.state;
+  }
+  return state;
+}
 
 /* After every change of the state: a new turn gets its full time; a game with a clock keeps it until the clock changes. */
 function setClock(room, mod, t) {
@@ -355,7 +402,7 @@ function setClock(room, mod, t) {
     room.meta.clock = key;
   }
   room.meta.clockAt = t;
-  room.deadline = t + secsOf(mod, room.state);
+  room.deadline = t + secsOf(room);
 }
 
 function finish(room, result) {
@@ -402,6 +449,11 @@ export function advance(room, t, rng = Math.random) {
   if (room.status !== 'playing') return false;
   const mod = MODS[room.game];
   let changed = false;
+  /* a stand-in doesn't want a draw */
+  if (room.meta.ask && t >= room.meta.ask.at + 3 && room.seats.some((s, i) => s && s.guest && i !== room.meta.ask.seat)) {
+    answerAsk(room, false, t);
+    changed = true;
+  }
   if (mod.tick) {
     const s = mod.tick(room.state, t - (room.meta.clockAt || t), rng);
     if (s) {
@@ -441,7 +493,7 @@ export function advance(room, t, rng = Math.random) {
         continue; /* a bot sits there now */
       }
     }
-    const r = mod.act(room.state, seat, mod.auto(room.state, seat, rng), rng, t - (room.meta.clockAt || t));
+    const r = play(room, seat, mod.auto(room.state, seat, rng), rng, t);
     if (r.error) {
       console.error(`advance: ${room.game} auto action refused: ${r.error}`);
       break;
@@ -483,6 +535,9 @@ async function record(room) {
     game: room.game, ranked: !!room.opts.ranked, winners: res.winners, draw: res.draw, people,
     seats: hs.filter((i) => res.forfeit !== i || people).map((i) => ({ id: room.seats[i].id, seat: i })),
   }, nowSec());
+  /* the list of the last games, and the recording */
+  room.meta.tapeId = await keepGame({ game: room.game, seats: room.seats, hs, result: res, tape: room.meta.tape, people }, nowSec());
+  delete room.meta.tape;
   await save(room);
 }
 
@@ -496,14 +551,55 @@ export async function mutate(id, change) {
     const room = await loadRoom(id);
     if (!room) throw new RoomError('NO_ROOM');
     const before = room.status;
+    const moved = before === 'playing' ? toMove(room) : [];
     if (!change(room)) return { room, changed: false, finished: false };
     if (await save(room)) {
       const finished = before !== 'finished' && room.status === 'finished';
       if (finished) await record(room);
-      return { room, changed: true, finished, started: before === 'waiting' && room.status === 'playing', expired: before !== 'expired' && room.status === 'expired' };
+      const next = room.status === 'playing' ? toMove(room).filter((id) => !moved.includes(id)) : [];
+      return { room, changed: true, next, finished, started: before === 'waiting' && room.status === 'playing', expired: before !== 'expired' && room.status === 'expired' };
     }
   }
   throw new RoomError('BUSY');
+}
+
+/* The people who are to move now (ids). */
+function toMove(room) {
+  const mod = MODS[room.game];
+  return (mod.waiting ? mod.waiting(room.state) : [mod.turn(room.state)]).map((i) => room.seats[i]).filter((s) => s && !s.bot).map((s) => s.id);
+}
+
+/* ---------- a draw, or the last move back, when the other one agrees ---------- */
+
+/* What `seat` may ask for now. */
+function asksOf(room, seat) {
+  const other = room.seats[1 - seat];
+  const out = { draw: false, back: false };
+  if (room.status !== 'playing' || seat < 0 || !other || room.opts.cup || room.meta.ask || slotsOf(room).length !== 2) return out;
+  const left = (what) => ((room.meta.asked || {})[what + seat] || 0) < ASKS_MAX;
+  const { tape } = room.meta;
+  const plain = other.bot && !other.guest;
+  out.draw = !plain && DRAW_OFFERS.includes(room.game) && left('draw') && (!tape || tape.acts.length > 1);
+  /* a computer player gives every move back, as often as one likes */
+  out.back = !room.opts.match && TAKE_BACKS.includes(room.game) && !!tape && tape.acts.some((a) => a[0] === seat) && (plain || left('back'));
+  return out;
+}
+function takeBack(room, seat, t) {
+  const { tape } = room.meta;
+  let n = tape.acts.length - 1;
+  while (n >= 0 && tape.acts[n][0] !== seat) n -= 1;
+  tape.acts = tape.acts.slice(0, n);
+  room.state = rewind(room.game, tape);
+  room.meta.back = (room.meta.back || 0) + 1;
+  setClock(room, MODS[room.game], t);
+}
+function answerAsk(room, yes, t) {
+  const { seat, what } = room.meta.ask;
+  delete room.meta.ask;
+  room.meta.said = { seat, what, yes, n: ((room.meta.said || {}).n || 0) + 1 };
+  if (!yes) return;
+  if (what === 'draw') finish(room, { winners: [], draw: true, agreed: true });
+  else takeBack(room, seat, t);
 }
 
 /* The view a user gets: seats, their seat, the game state as their seat may see it, timers. */
@@ -516,12 +612,19 @@ export function view(room, userId, t) {
     seats: room.seats.map((s) => (s ? { name: s.name, bot: !!s.bot && !s.guest, me: !s.bot && s.id === userId, here: present(s), code: s.code || null, look: s.look || null } : null)),
     slots: slotsOf(room),
     opts: room.opts, left: room.deadline ? Math.max(0, room.deadline - t) : 0,
-    turnSec: room.state ? secsOf(mod, room.state) : mod.TURN_SEC, open: room.status === 'playing' && mod.waiting ? mod.waiting(room.state) : null,
+    turnSec: secsOf(room), open: room.status === 'playing' && mod.waiting ? mod.waiting(room.state) : null,
     result: meta.result || null, practice: room.status === 'finished' && !!meta.result && !isRated(room), inChat: !!room.chat,
     rematch: { votes: (meta.rematch || []).length, needed: humans(room).length, mine: (meta.rematch || []).includes(userId) },
     state: room.state ? mod.view(room.state, seat) : null,
     gain: (room.status === 'finished' && seat >= 0 && meta.gain && meta.gain[seat]) || null,
   };
+  if (room.status === 'playing' && seat >= 0) {
+    out.can = asksOf(room, seat);
+    if (meta.ask) out.ask = { what: meta.ask.what, mine: meta.ask.seat === seat };
+    if (meta.said) out.said = { what: meta.said.what, yes: meta.said.yes, mine: meta.said.seat === seat, n: meta.said.n };
+  }
+  out.back = meta.back || 0;
+  if (room.status === 'finished') out.tape = meta.tapeId || 0;
   if (room.status === 'waiting') {
     const here = room.seats.filter(present).length;
     out.botsIn = room.game === 'hokm' && slotsOf(room).length === 4 ? Math.max(0, room.createdAt + HOKM_BOTS_AFTER_SEC - t) : 0;
@@ -607,12 +710,13 @@ export function moveChange(userId, action, clientVer, rng, t, out) {
       return true;
     }
     if (room.status !== 'playing') throw new RoomError('NOT_PLAYING');
-    const r = mod.act(room.state, seat, action, rng, t - (room.meta.clockAt || t));
+    const r = play(room, seat, action, rng, t);
     if (r.error) {
       out.error = r.error;
       throw new RoomError(r.error);
     }
     room.state = r.state;
+    delete room.meta.ask;
     room.meta.timeouts[seat] = 0;
     room.meta.botAt = t + pause(rng);
     setClock(room, mod, t);
@@ -625,7 +729,7 @@ export function tickChange(rng, t, userId = 0) {
   return (room) => {
     if (room.status === 'waiting') return matchTick(room, userId, t, rng);
     if (room.status === 'playing' && MODS[room.game].OPEN) return openTick(room, userId, t);
-    if (room.status === 'playing' && room.updatedAt < t - ROOM_IDLE_TTL) {
+    if (room.status === 'playing' && room.updatedAt < t - (isSlow(room) ? SLOW_IDLE_TTL : ROOM_IDLE_TTL)) {
       room.status = 'expired';
       room.deadline = 0;
       return true;
@@ -679,7 +783,16 @@ export function actionChange(userId, input, rng, t) {
           /* whoever is here came in knowing whether there is voice */
           if (humans(room).length > 1) throw new RoomError('VOICE_FIXED');
           if (!!room.opts.voice === (input.voice === true)) return false;
+          if (isSlow(room)) throw new RoomError('BAD_OPTS');
           room.opts = { ...room.opts, voice: input.voice === true };
+          return true;
+        }
+        if (input.pace !== undefined) {
+          const { pace } = roomOpts(room.game, { pace: input.pace });
+          if (room.opts.pace === pace) return false;
+          room.opts = { ...room.opts, pace };
+          if (!pace) delete room.opts.pace;
+          if (pace === 'slow') delete room.opts.voice;
           return true;
         }
         if (input.size !== undefined) {
@@ -734,6 +847,22 @@ export function actionChange(userId, input, rng, t) {
         advance(room, t, rng);
         return true;
       }
+      case 'ask': {
+        if (advance(room, t, rng)) return true;
+        if (!['draw', 'back'].includes(input.what) || !asksOf(room, seat)[input.what]) throw new RoomError('BAD_ACTION');
+        room.meta.ask = { seat, what: input.what, at: t };
+        room.meta.asked = { ...room.meta.asked, [input.what + seat]: ((room.meta.asked || {})[input.what + seat] || 0) + 1 };
+        const other = room.seats[1 - seat];
+        if (other.bot && !other.guest) {
+          answerAsk(room, true, t);
+          advance(room, t, rng);
+        }
+        return true;
+      }
+      case 'answer':
+        if (room.status !== 'playing' || seat < 0 || !room.meta.ask || room.meta.ask.seat === seat) throw new RoomError('BAD_ACTION');
+        answerAsk(room, input.yes === true, t);
+        return true;
       case 'rematch': {
         if (room.status !== 'finished' || seat < 0 || room.opts.cup) throw new RoomError('NOT_FINISHED');
         const votes = room.meta.rematch || [];

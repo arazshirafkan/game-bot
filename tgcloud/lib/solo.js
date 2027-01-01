@@ -11,9 +11,9 @@ import { sql } from 'sdk/db';
 import * as cw from './games/codeword.js';
 import * as fusion from './games/fusion.js';
 import * as solitaire from './games/solitaire.js';
-import { BEST_GAMES } from './config.js';
+import { BEST_GAMES, CHALLENGE_GAMES, COINS } from './config.js';
 import { fail } from './endpoint.js';
-import { countGame } from './social.js';
+import { addCoins, countGame, dayOf, lookOf, shownName } from './social.js';
 import { bumpCounter, leaderboard, recordResult } from './store.js';
 import * as en from './words/en.js';
 import * as fa from './words/fa.js';
@@ -102,9 +102,40 @@ function replay(game, seed, moves) {
 
 const RUN_TTL = 30 * 86400; /* an unfinished game waits on the player's device this long */
 
-/* input: { game (Fusion if left out), action: start } or { action: submit, run, moves } */
+/* ---------- the challenge of the day: one game, one seed, one try for everybody ---------- */
+
+export const challengeOf = (day) => ({ game: CHALLENGE_GAMES[day % CHALLENGE_GAMES.length], seed: (Math.imul(day + 77, 48271) >>> 1) % 2147483647 });
+const runOf = (userId, day) => db.get(sql`SELECT * FROM fusion_runs WHERE user_id = ${userId} AND day = ${day} ORDER BY id LIMIT 1`);
+/* Today's game, my try and the best ones so far. */
+export async function challenge(env) {
+  const day = dayOf(env.now);
+  const me = env.user.user_id;
+  const run = await runOf(me, day);
+  const done = run && run.status === 'done';
+  const top = await db.all(sql`SELECT r.user_id, MAX(r.score) AS score, p.code, p.nick, p.look, u.first_name FROM fusion_runs r LEFT JOIN profiles p ON p.user_id = r.user_id LEFT JOIN users u ON u.user_id = r.user_id
+    WHERE r.day = ${day} AND r.status = 'done' GROUP BY r.user_id ORDER BY score DESC, MIN(r.id) LIMIT 20`);
+  const n = await db.get(sql`SELECT count(DISTINCT user_id) AS n FROM fusion_runs WHERE day = ${day} AND status = 'done'`);
+  const above = done ? await db.get(sql`SELECT count(DISTINCT user_id) AS n FROM fusion_runs WHERE day = ${day} AND status = 'done' AND score > ${run.score}`) : null;
+  return {
+    day, game: challengeOf(day).game, left: (day + 1) * 86400 - env.now, state: !run ? 'new' : done ? 'done' : 'play', score: done ? Number(run.score) : 0, rank: above ? Number(above.n) + 1 : 0, n: Number(n.n), coins: COINS.challenge,
+    top: top.map((r) => ({ code: r.code, name: shownName(r), look: lookOf(r), score: Number(r.score), me: Number(r.user_id) === me })),
+  };
+}
+
+/* input: { game (Fusion if left out), action: start } or { action: start, day: true } (the challenge) or { action: submit, run, moves } */
 export async function soloRun(input, env) {
   const userId = env.user.user_id;
+  if (input.action === 'start' && input.day === true) {
+    const day = dayOf(env.now);
+    const { game, seed } = challengeOf(day);
+    let mine = await runOf(userId, day);
+    if (!mine) {
+      await db.run(sql`INSERT INTO fusion_runs (user_id, game, seed, chat, day, created_at) VALUES (${userId}, ${game}, ${seed}, ${env.chat}, ${day}, ${env.now})`);
+      mine = await runOf(userId, day);
+    }
+    if (mine.status !== 'play') throw fail('TRIED');
+    return { run: Number(mine.id), seed: Number(mine.seed), game };
+  }
   if (input.action === 'start') {
     const game = input.game === undefined ? 'fusion' : input.game;
     if (!BEST_GAMES.includes(game)) throw fail('BAD_ACTION');
@@ -124,6 +155,7 @@ export async function soloRun(input, env) {
   await recordResult(userId, run.game, { played: 1, score: result.score }, run.chat, true);
   if (result.moves) await countGame(userId, { game: run.game, solo: true }, env.now);
   await bumpCounter(`played_${run.game}`);
+  if (Number(run.day)) await addCoins(userId, COINS.challenge);
   const board = await leaderboard(run.game, userId, null);
   return { score: result.score, best: board.me, rank: board.rank };
 }

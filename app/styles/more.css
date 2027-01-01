@@ -1,0 +1,97 @@
+/* My games, the challenge, games to watch and recorded ones, the league, reactions, questions between players. */
+
+.list-title { padding: 10px 14px 2px; font-size: 13px; font-weight: 700; color: var(--hint); }
+.my-games { margin: 12px 0; }
+.my-games .list-item, .history .list-item, .live-list .list-item { width: 100%; text-align: start; gap: 12px; }
+.my-games b, .my-games small, .history b, .history small, .live-list b, .live-list small { display: block; }
+.my-games .due { background: color-mix(in srgb, var(--gold) 14%, transparent); }
+.my-games .chip small { display: inline; font-weight: 600; opacity: 0.8; }
+.challenge { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin: 12px 0; background: linear-gradient(120deg, color-mix(in srgb, var(--brand) 16%, var(--surface)), color-mix(in srgb, var(--brand-3) 16%, var(--surface))); }
+.challenge-text { flex: 1; min-width: 0; text-align: start; }
+.challenge-text > * { display: block; }
+.live-link { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; margin: 10px 0 12px; }
+.live-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--bad); animation: pulse 1.6s infinite; flex: none; }
+.live-list { margin-top: 12px; }
+.past { flex: none; text-align: end; }
+.past .won { color: var(--ok); }
+.past .lost { color: var(--bad); }
+.past .even { color: var(--hint); }
+.no-tape { width: 18px; flex: none; }
+.history .list-item[disabled] { opacity: 1; cursor: default; }
+.history .more { justify-content: center; color: var(--link); font-weight: 600; }
+.versus { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 0 12px; flex-wrap: wrap; }
+.versus b { display: inline-flex; gap: 8px; font-size: 20px; font-weight: 800; }
+.versus i { font-style: normal; color: var(--hint); }
+.versus .won { color: var(--ok); }
+.versus .lost { color: var(--bad); }
+
+.choice.wide { flex-wrap: wrap; }
+.choice.wide .segmented { flex: 1 1 100%; }
+.choice.wide .segmented button { padding-inline: 6px; }
+.lobby-choices > p.hint { margin: 8px 12px 12px; }
+
+/* ---------- a recorded game ---------- */
+
+.taped { padding-bottom: 148px; }
+.tape-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.tape-head .hint { flex: none; max-width: 60%; }
+.tape-board .timer { display: none; }
+.tape-board { pointer-events: none; }
+.tape-board .acts, .tape-board .room-actions { visibility: hidden; }
+.tape-bar { position: fixed; z-index: 20; inset-inline: 12px; bottom: calc(12px + var(--safe-bottom)); max-width: 520px; margin: 0 auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; direction: ltr; }
+.tape-bar input { width: 100%; accent-color: var(--brand); }
+.tape-bar .row { justify-content: center; gap: 10px; }
+.tape-bar small { direction: inherit; display: block; }
+:root[dir='rtl'] .tape-bar small { direction: rtl; }
+.tape-btn { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); }
+.tape-btn.main { background: var(--brand-grad); color: #fff; }
+.tape-btn.flip svg { transform: scaleX(-1); }
+.tape-btn svg { rotate: 0deg; }
+.tape-btn[disabled] { opacity: 0.4; }
+
+/* ---------- questions and reactions ---------- */
+
+.asked { display: flex; flex-direction: column; gap: 10px; align-items: center; text-align: center; padding: 12px 14px; animation: ask-in 260ms ease-out; }
+@keyframes ask-in { from { transform: translateY(10px); opacity: 0; } }
+.asked .row { width: 100%; }
+.asked.mine { padding: 4px; color: var(--hint); font-size: 13px; }
+.chip.watch { flex: none; align-self: center; }
+.room-bar { position: relative; }
+.help-btn.react { font-size: 18px; }
+.wave-row { position: absolute; z-index: 15; bottom: calc(100% + 8px); inset-inline: 0; display: flex; justify-content: space-between; padding: 8px 10px; }
+.wave-row button { font-size: 26px; line-height: 1; padding: 6px 2px; flex: 1; }
+.waves { position: fixed; inset: 0; z-index: 30; pointer-events: none; overflow: hidden; }
+.waves > div { position: absolute; bottom: 24vh; display: flex; flex-direction: column; align-items: center; animation: wave-up 2.6s ease-out both; max-width: 120px; }
+.waves i { font-style: normal; font-size: 54px; line-height: 1.1; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.3)); }
+.waves small { max-width: 110px; padding: 1px 8px; border-radius: 99px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 12px; }
+@keyframes wave-up { 0% { transform: translateY(40px) scale(0.3); opacity: 0; } 14% { transform: none; scale: 1.15; opacity: 1; } 70% { opacity: 1; } 100% { transform: translateY(-34vh) rotate(8deg); opacity: 0; } }
+
+/* ---------- the league, bringing friends ---------- */
+
+.league { --tint: #37c871; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 18px 14px; color: #fff; background: radial-gradient(120% 130% at 50% 0%, color-mix(in srgb, var(--tint) 78%, #fff), var(--tint) 45%, color-mix(in srgb, var(--tint) 55%, #0a0820)); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
+.league h2 { margin: 0; }
+.league-art { font-size: 56px; line-height: 1.15; filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.35)); }
+.tier-1 { --tint: #b5713c; }
+.tier-2 { --tint: #75859f; }
+.tier-3 { --tint: #cc8d14; }
+.tier-4 { --tint: #1f9bd1; }
+.tier-5 { --tint: #8a47e0; }
+.tiers { display: flex; gap: 10px; margin-top: 8px; }
+.tiers i { font-style: normal; font-size: 18px; opacity: 0.35; filter: grayscale(1); }
+.tiers .past { opacity: 0.75; filter: none; }
+.tiers .on { opacity: 1; filter: none; transform: scale(1.35); }
+.league-last { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 10px; }
+.club-row b, .club-row small { display: block; }
+.list-item.rising { box-shadow: inset 3px 0 0 var(--ok); }
+:root[dir='rtl'] .list-item.rising { box-shadow: inset -3px 0 0 var(--ok); }
+.refer { display: flex; align-items: center; gap: 12px; padding: 12px 14px; flex-wrap: wrap; }
+.refer .spacer { min-width: 180px; flex: 1; }
+.refer .spacer > * { display: block; }
+.refer-art { font-size: 30px; }
+.refer .btn { flex: 1 0 auto; }
+
+/* ---------- what a player sets for this device ---------- */
+
+:root[data-big] { zoom: 1.12; }
+:root[data-calm] *, :root[data-calm] *::before, :root[data-calm] *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+:root[data-calm] .waves > div { animation: none !important; }

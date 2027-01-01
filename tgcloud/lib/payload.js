@@ -4,6 +4,13 @@
  */
 import { PAYLOAD_LETTER } from './config.js';
 
+/* The link of a player who invites to the bot itself: i_<their code>. */
+export const invitePayload = (code) => `i_${code}`;
+export function inviterOf(p) {
+  const m = /^i_([A-Z2-9]{8})$/.exec(String(p || ''));
+  return m ? m[1] : null;
+}
+
 export const payloadFor = (game, roomId) => (roomId ? `${PAYLOAD_LETTER[game]}_${roomId}` : PAYLOAD_LETTER[game]);
 
 /* "b_AbC123…" → { game: 'bg', room: 'AbC123…' }; "c" → { game: 'codeword', room: null }; else null. */

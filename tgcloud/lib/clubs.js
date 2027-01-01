@@ -13,8 +13,8 @@ import { CHAT_PHRASES, CLUB_ICONS, CLUB_MAX, CLUBS_EACH, COINS, GAME_SEATS, LOUN
 import { fail } from './endpoint.js';
 import { t as tr } from './i18n/index.js';
 import { botInfo, openButton, payloadFor } from './links.js';
-import { ensureRoom, loadRoom, newRoomId, view } from './rooms.js';
-import { addCoins, blocked, byCode, isFriend, lookOf, profileOf, shownName } from './social.js';
+import { ensureRoom, loadRoom, MODS, newRoomId, seatOf, view } from './rooms.js';
+import { addCoins, blocked, byCode, isFriend, lookOf, profileOf, shownName, strangersOf, weekOf } from './social.js';
 import { getUser } from './store.js';
 import { esc, send } from './tg.js';
 
@@ -172,14 +172,72 @@ export async function clubPage(input, env) {
   const me = env.user.user_id;
   const c = await db.get(sql`SELECT * FROM clubs WHERE id = ${String(input.id || '')}`);
   if (!c || !(await memberOf(c.id, me))) throw fail('NO_CLUB');
-  const rows = await db.all(sql`SELECT p.*, u.first_name, u.last_seen FROM club_members m JOIN profiles p ON p.user_id = m.user_id LEFT JOIN users u ON u.user_id = m.user_id WHERE m.club = ${c.id} ORDER BY m.id LIMIT ${CLUB_MAX}`);
-  return { ...shownClub(c), mine: Number(c.owner) === me, people: rows.map((r) => ({ code: r.code, name: shownName(r), look: lookOf(r), owner: Number(r.user_id) === Number(c.owner), me: Number(r.user_id) === me })) };
+  const rows = await db.all(sql`SELECT p.*, u.first_name, u.last_seen, COALESCE(w.pts, 0) AS pts FROM club_members m JOIN profiles p ON p.user_id = m.user_id LEFT JOIN users u ON u.user_id = m.user_id
+    LEFT JOIN weeks w ON w.user_id = m.user_id AND w.week = ${weekOf(env.now)} WHERE m.club = ${c.id} ORDER BY pts DESC, m.id LIMIT ${CLUB_MAX}`);
+  return { ...shownClub(c), mine: Number(c.owner) === me, pts: rows.reduce((s, r) => s + Number(r.pts), 0), people: rows.map((r) => ({ pts: Number(r.pts), code: r.code, name: shownName(r), look: lookOf(r), owner: Number(r.user_id) === Number(c.owner), me: Number(r.user_id) === me })) };
 }
 /* Groups anyone may join: those in my language first, then the biggest. */
 export async function openClubs(env) {
   const rows = await db.all(sql`SELECT * FROM clubs WHERE open = 1 AND members < ${CLUB_MAX} AND id NOT IN (SELECT club FROM club_members WHERE user_id = ${env.user.user_id})
     ORDER BY lang = ${env.user.lang} DESC, members DESC LIMIT 30`);
   return rows.map(shownClub);
+}
+
+/* This week's table of the groups: the points their members have won together in the league. */
+export async function clubTable(env) {
+  const rows = await db.all(sql`SELECT c.*, SUM(w.pts) AS pts, EXISTS (SELECT 1 FROM club_members x WHERE x.club = c.id AND x.user_id = ${env.user.user_id}) AS mine
+    FROM weeks w JOIN club_members m ON m.user_id = w.user_id JOIN clubs c ON c.id = m.club WHERE w.week = ${weekOf(env.now)} GROUP BY c.id ORDER BY pts DESC LIMIT 20`);
+  return rows.map((c) => ({ id: c.id, name: c.name, icon: c.icon, members: Number(c.members), pts: Number(c.pts), mine: Number(c.mine) === 1 }));
+}
+
+/* ---------- games that are being played ---------- */
+
+const named = (room, skip = 0) => room.seats.filter((s) => s && s.id !== skip).map((s) => ({ name: s.name, bot: !!s.bot && !s.guest, code: s.code || null, look: s.look || null }));
+/* My own games that aren't over: those where it is my turn first. */
+export async function myGames(env) {
+  const me = env.user.user_id;
+  const rows = await db.all(sql`SELECT id FROM rooms WHERE status IN ('waiting', 'playing') AND game <> 'talk' AND seats LIKE ${`%"id":${me},%`} ORDER BY updated_at DESC LIMIT 20`);
+  const out = [];
+  for (const { id } of rows) {
+    const room = await loadRoom(id);
+    if (!room || seatOf(room, me) < 0 || (room.status === 'waiting' && (room.opts.match || room.seats[seatOf(room, me)].here === false))) continue;
+    const mod = MODS[room.game];
+    const slow = room.opts.pace === 'slow';
+    /* an ordinary game that stands still has been given up */
+    if (!slow && room.updatedAt < env.now - 600) continue;
+    const open = room.status === 'playing' ? (mod.waiting ? mod.waiting(room.state) : [mod.turn(room.state)]) : [];
+    out.push({ id, game: room.game, status: room.status, slow, turn: open.includes(seatOf(room, me)), left: room.deadline ? Math.max(0, room.deadline - env.now) : 0, others: named(room, me) });
+  }
+  return out.sort((a, b) => b.turn - a.turn);
+}
+/*
+ * Games one may look at now: those of friends, and those between people who found each other by "find players" or in a
+ * tournament. Who doesn't want to be seen online isn't shown here either.
+ */
+export async function liveGames(env) {
+  const me = env.user.user_id;
+  const hidden = await strangersOf(me);
+  const friends = new Set((await db.all(sql`SELECT a.friend_id AS id FROM friends a JOIN friends b ON b.user_id = a.friend_id AND b.friend_id = a.user_id WHERE a.user_id = ${me} LIMIT 200`)).map((r) => Number(r.id)));
+  const rows = await db.all(sql`SELECT id FROM rooms WHERE status = 'playing' AND updated_at > ${env.now - 90} AND game <> 'talk' ORDER BY updated_at DESC LIMIT 60`);
+  const out = [];
+  for (const { id } of rows) {
+    const room = await loadRoom(id);
+    const people = room ? room.seats.filter((s) => s && !s.bot).map((s) => s.id) : [];
+    if (!people.length || people.includes(me) || people.some((x) => hidden.has(x))) continue;
+    const friend = people.some((x) => friends.has(x));
+    if (!friend && !room.opts.match && !room.opts.cup) continue;
+    const shy = await db.get(sql`SELECT 1 AS x FROM profiles WHERE show_online = 0 AND user_id IN (${people.reduce((q, x) => (q ? sql`${q}, ${x}` : sql`${x}`), null)}) LIMIT 1`);
+    if (shy) continue;
+    out.push({ id, game: room.game, friend, ranked: !!room.opts.ranked, cup: !!room.opts.cup, seats: named(room) });
+    if (out.length >= 20) break;
+  }
+  return out.sort((a, b) => b.friend - a.friend);
+}
+/* How many look at a room without playing in it. */
+export async function watchers(room, env) {
+  const r = await db.get(sql`SELECT count(*) AS n FROM profiles p JOIN users u ON u.user_id = p.user_id WHERE p.room = ${payloadFor(room.game, room.id)} AND u.last_seen > ${env.now - 20}
+    AND p.user_id NOT IN (${room.seats.reduce((q, s) => sql`${q}, ${s ? s.id : 0}`, sql`0`)})`);
+  return Number(r.n);
 }
 
 /* ---------- open voice rooms ---------- */

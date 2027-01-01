@@ -11,8 +11,8 @@ import { t } from './i18n/index.js';
 import { updateInvite } from './invite.js';
 import { article } from './inline.js';
 import { botInfo, gameLink, openButton, payloadFor } from './links.js';
-import { cupGameOver } from './clubs.js';
-import { asSeat, blocked, setRoom, strangersOf } from './social.js';
+import { cupGameOver, watchers } from './clubs.js';
+import { asSeat, blocked, cameBy, profileOf, setRoom, strangersOf } from './social.js';
 import { getUser } from './store.js';
 import { esc, send, tryCall } from './tg.js';
 import { actionChange, ensureRoom, joinChange, loadRoom, matchRooms, moveChange, mutate, newRoomId, roomOpts, RoomError, seatOf, tickChange, validRoomId, view } from './rooms.js';
@@ -20,6 +20,23 @@ import { actionChange, ensureRoom, joinChange, loadRoom, matchRooms, moveChange,
 async function after(env, res) {
   if (res.started || res.finished || res.expired) await updateInvite(env.tg, res.room);
   if (res.finished && res.room.opts.cup) await cupGameOver(res.room, env);
+  if (res.next && res.next.length && res.room.opts.pace === 'slow') await callToMove(env, res);
+}
+
+/* A slow game: the bot tells those whose turn it has become, unless they are looking at it or don't want to hear it. */
+async function callToMove(env, res) {
+  const { room } = res;
+  const payload = payloadFor(room.game, room.id);
+  const info = await botInfo(env.tg);
+  for (const id of res.next) {
+    if (id === env.user.user_id) continue;
+    const u = await getUser(id);
+    if (!u || !u.started || u.blocked) continue;
+    const p = await profileOf(id);
+    if (!Number(p.calls) || (p.room === payload && Number(u.last_seen) > env.now - 15)) continue;
+    const names = room.seats.filter((s) => s && s.id !== id).map((s) => (s.bot && !s.guest ? '🤖' : esc(s.name))).join(', ');
+    await send(env.tg, id, t(u.lang, 'your_turn', { game: t(u.lang, `game_${room.game}`), names }), [[openButton(info, t(u.lang, 'inline_play'), payload)]], 'your-turn');
+  }
 }
 
 const isRoomGame = (game) => ROOM_GAMES.includes(game) || game === TALK_ROOM;
@@ -89,7 +106,9 @@ export async function joinRoom(input, env) {
   if (seatOf(room, me) < 0 && room.creator && !room.opts.match && await blocked(me, room.creator)) throw fail('BLOCKED');
   const out = {};
   const res = await mutate(input.room, joinChange(await asSeat(env.from, me), env.chat, Math.random, env.now, out));
-  if (seatOf(res.room, me) >= 0) await setRoom(me, payloadFor(res.room.game, res.room.id));
+  await setRoom(me, payloadFor(res.room.game, res.room.id)); /* also of someone who only looks on */
+  const host = res.room.creator;
+  if (host && host !== me && !res.room.opts.match && !res.room.opts.cup) await cameBy(env.user, host, env.now);
   await after(env, res);
   if (res.changed && out.ping) await pingAbsent(env, res.room, out);
   return view(res.room, env.user.user_id, env.now);
@@ -122,6 +141,8 @@ export async function getState(input, env) {
   await after(env, res);
   const same = Number.isInteger(input.since) && input.since === res.room.ver;
   const out = same ? { same: true, ver: res.room.ver } : view(res.room, env.user.user_id, env.now);
+  const eyes = res.room.status === 'playing' ? await watchers(res.room, env) : 0;
+  if (eyes) out.eyes = eyes;
   if (Number.isInteger(input.chat) && res.room.msgs > input.chat) out.chat = await messagesAfter(room.id, input.chat, env.user.user_id);
   /* voice: the way to the others' devices once the game runs, then their messages (`sig`: the last one seen) */
   if (res.room.opts.voice && seatOf(res.room, me) >= 0) {

@@ -6,7 +6,9 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { allowed, B, covered, flight, FOES, H, hopTick, ledgeX, minesAround, pours, SOLO, spotOf, TRAY, TUBE, U } from '../../tgcloud/lib/games/solitaire.js';
 import { n, t } from '../i18n';
 import { ApiError, call, haptic } from '../tg';
-import { Button, GameArt, Overlay, Spinner, toast } from '../ui';
+import { useApp } from '../ctx';
+import { Button, GameArt, Icon, Overlay, Spinner, toast } from '../ui';
+import { errorText } from '../useRoom';
 import { useFlight } from './sim';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -16,8 +18,10 @@ const REFUSED = ['NO_RUN', 'ILLEGAL_MOVE', 'BAD_MOVES', 'TOO_FAST'];
 export type Run = { g: any; play: (m: any) => any; note: (moves: any[]) => void; finish: (ms?: number) => void; full: () => boolean; id: number };
 const RULES = SOLO as Record<string, { start: (seed: number) => any; play: (g: any, m: any) => any }>;
 
-function useRun(game: string) {
-  const key = `solo:${game}`;
+/* `day`: the challenge of the day: everybody's seed, one try, which goes on if it was interrupted. */
+function useRun(game: string, day = false) {
+  const { back } = useApp();
+  const key = day ? 'solo-day' : `solo:${game}`;
   const ref = useRef<{ g: any; saved: Saved | null; timer: number }>({ g: null, saved: null, timer: 0 });
   const [id, setId] = useState(0); /* a new game: everything on the screen starts afresh */
   const [over, setOver] = useState(false);
@@ -49,31 +53,41 @@ function useRun(game: string) {
     keep();
   };
   const finish = (ms = 700) => { ref.current.timer = window.setTimeout(() => { setOver(true); submit(); }, ms); };
+  /* an unfinished game, played up to where it was left; false if its moves don't fit */
+  const resume = (s: Saved) => {
+    const g = RULES[game].start(s.seed);
+    if (!s.moves.every((m) => RULES[game].play(g, m) !== null)) return false;
+    Object.assign(ref.current, { g, saved: s });
+    setId(s.run);
+    if (g.over) finish(0);
+    return true;
+  };
   const fresh = async () => {
     setOver(false);
     setResult(null);
     setId(0);
     try {
-      const r = await call<{ run: number; seed: number }>('fusion', { action: 'start', game });
+      const r = await call<{ run: number; seed: number }>('fusion', day ? { action: 'start', day: true } : { action: 'start', game });
+      if (day) {
+        let old: Saved | null = null;
+        try { old = JSON.parse(localStorage.getItem(key) || 'null'); } catch { /* not readable */ }
+        if (old && old.run === r.run && resume(old)) return;
+      }
       ref.current.g = RULES[game].start(r.seed);
-      ref.current.saved = { ...r, moves: [] };
+      ref.current.saved = { run: r.run, seed: r.seed, moves: [] };
       keep();
       setId(r.run);
-    } catch {
-      toast(t('error_generic'), 'bad');
+    } catch (e) {
+      toast(errorText(e), 'bad');
+      if (day) back();
     }
   };
   useEffect(() => {
+    if (day) { fresh(); return () => window.clearTimeout(ref.current.timer); }
     try {
       const s = JSON.parse(localStorage.getItem(key) || 'null') as Saved | null;
       if (s && Number.isInteger(s.run) && Array.isArray(s.moves)) {
-        const g = RULES[game].start(s.seed);
-        if (s.moves.every((m) => RULES[game].play(g, m) !== null)) {
-          Object.assign(ref.current, { g, saved: s });
-          setId(s.run);
-          if (g.over) finish(0);
-          return () => window.clearTimeout(ref.current.timer);
-        }
+        if (resume(s)) return () => window.clearTimeout(ref.current.timer);
       }
     } catch { /* nothing kept, or not readable */ }
     fresh();
@@ -495,12 +509,14 @@ function Sweeper({ run }: { run: Run }) {
 
 const GAME: Record<string, (p: { run: Run }) => any> = { tiles: Tiles, bubble: Bubbles, burst: Burst, hop: Hop, dungeon: Dungeon, tubes: Tubes, sweeper: Sweeper };
 
-export default function Solitaire({ game }: { game: string }) {
-  const { run, over, result, failed, submit, fresh } = useRun(game);
+export default function Solitaire({ game, day }: { game: string; day?: boolean }) {
+  const { back } = useApp();
+  const { run, over, result, failed, submit, fresh } = useRun(game, day);
   const Game = GAME[game];
   if (!run.id && !over) return <div class="center-screen"><Spinner /></div>;
   return (
     <div class={`solo screen-in solo-${game}`}>
+      {day && <div class="chips"><span class="chip gold"><Icon name="trophy" size={14} />{t('dc_title')}</span></div>}
       <Game key={run.id} run={run} />
       <p class="hint center">{t(`how_${game}`)}</p>
       {over && (
@@ -510,7 +526,7 @@ export default function Solitaire({ game }: { game: string }) {
           <div class="fu-final"><b>{n(result ? result.score : run.g.score)}</b><span>{t(game === 'dungeon' ? 'dungeon_gold' : 'fu_score')}</span></div>
           {!result && !failed && <p class="hint">{t('fu_saving')}</p>}
           {result && result.best > 0 && <p class="hint">{t('fu_saved')} · {t('fu_best')} {n(result.best)}{result.rank ? ` · #${n(result.rank)}` : ''}</p>}
-          <div class="stack" style={{ marginTop: '16px' }}>{failed && <Button block onClick={submit}>{t('retry')}</Button>}<Button block kind={failed ? 'ghost' : 'primary'} disabled={!result && !failed} onClick={fresh}>{t('fu_new')}</Button></div>
+          <div class="stack" style={{ marginTop: '16px' }}>{failed && <Button block onClick={submit}>{t('retry')}</Button>}<Button block kind={failed ? 'ghost' : 'primary'} disabled={!result && !failed} onClick={day ? back : fresh}>{t(day ? 'back_home' : 'fu_new')}</Button></div>
         </Overlay>
       )}
     </div>

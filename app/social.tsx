@@ -16,7 +16,7 @@ export type Page = Person & {
   games: { game: string; played: number; wins: number }[]; rated: { game: string; rating: number; played: number; wins: number }[];
 };
 export type Quest = { id: string; need: number; coins: number; n: number; got: boolean };
-export type MyPage = Page & { nick: string; coins: number; items: string[]; daily: { left: number; gift: number; streak: number; quests: Quest[] }; showOnline: boolean; muted: number; won: { s: number; g: string; r: number }[] };
+export type MyPage = Page & { nick: string; coins: number; items: string[]; daily: { left: number; gift: number; streak: number; quests: Quest[] }; showOnline: boolean; calls: boolean; invited: number; muted: number; won: { s: number; g: string; r: number }[] };
 export type Head = { id: number; me: boolean; name: string; text: string; phrase: number; at: number };
 export type Club = { id: string; name: string; icon: string; members: number; mine?: boolean };
 export type Inbox = { code: string; friends: Person[]; asks: Person[]; heads: Record<string, Head>; clubs: Club[] };
@@ -109,7 +109,7 @@ export function Honors({ page }: { page: Page }) {
 let show: (code: string) => void = () => {};
 export const openPlayer = (code: string | null | undefined) => { if (code) show(code); };
 
-type Other = Page & { me: boolean; bond: string; blocked: boolean };
+type Other = Page & { versus: { wins: number; losses: number; draws: number } | null; me: boolean; bond: string; blocked: boolean };
 
 export function PlayerSheet() {
   const { go } = useApp();
@@ -165,6 +165,7 @@ export function PlayerSheet() {
               <>
                 <LevelBar page={p} />
                 <div class="stat-grid three"><div><b>{n(p.done)}</b><span>{t('so_games')}</span></div><div><b>{n(p.wins)}</b><span>{t('pr_wins')}</span></div><div><b>{n(p.friends)}</b><span>{t('so_friends')}</span></div></div>
+                {p.versus && <div class="versus"><small class="hint">{t('vs_you')}</small><b><span class="won">{n(p.versus.wins)}</span><i>:</i><span class="lost">{n(p.versus.losses)}</span></b>{p.versus.draws > 0 && <small class="hint">{t('pr_draws')}: {n(p.versus.draws)}</small>}</div>}
                 <Badges page={p} />
                 <Honors page={p} />
                 {!p.me && (

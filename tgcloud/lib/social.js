@@ -9,7 +9,7 @@
  */
 import { db } from 'sdk';
 import { sql } from 'sdk/db';
-import { BADGES, CATEGORIES, COINS, DAILY_COINS, FREE_ITEMS, itemOf, levelOf, NICK_MAX, ONLINE_SEC, QUESTS, RATING, REPORT_REASONS, SHOP } from './config.js';
+import { BADGES, CATEGORIES, COINS, DAILY_COINS, FREE_ITEMS, INVITES_PAID, itemOf, LEAGUE, levelOf, NICK_MAX, ONLINE_SEC, QUESTS, RATING, REPORT_REASONS, SHOP } from './config.js';
 import { nowSec } from './store.js';
 
 export const dayOf = (t) => Math.floor(t / 86400); /* days since 1970, UTC */
@@ -128,9 +128,128 @@ export async function countGame(userId, { game, won = false, people = false, sol
     const coins = people ? (won ? COINS.win : COINS.game) : 0;
     const r = await db.run(sql`UPDATE profiles SET daily = ${JSON.stringify(d)}, done = done + 1, xp = xp + ${solo ? 5 : won ? 20 : 10}, coins = coins + ${coins}
       WHERE user_id = ${userId} AND daily = ${row.daily}`);
-    if (r.rowsAffected) return coins;
+    if (r.rowsAffected) {
+      await addWeek(userId, (solo ? 1 : won ? 4 : 2) * (people ? 3 : 1), t);
+      if (Number(row.ref) && !Number(row.ref_paid)) await payInvite(userId, Number(row.ref));
+      return coins;
+    }
   }
   return 0;
+}
+
+/* ---------- who brought whom ---------- */
+
+const NEWCOMER_SEC = 86400;
+/* A newcomer came by `other`'s invitation: the inviter asks to be friends; the coins come with the newcomer's first game. */
+export async function cameBy(user, other, t) {
+  const me = Number(user.user_id);
+  if (me === other || t - Number(user.first_seen) > NEWCOMER_SEC || await blocked(me, other)) return false;
+  await profileOf(me);
+  const inviter = await db.get(sql`SELECT first_seen FROM users WHERE user_id = ${other}`);
+  if (!inviter || Number(inviter.first_seen) > Number(user.first_seen)) return false;
+  const r = await db.run(sql`UPDATE profiles SET ref = ${other} WHERE user_id = ${me} AND ref = 0 AND done = 0`);
+  if (!r.rowsAffected) return false;
+  await befriend(other, me, t);
+  return true;
+}
+async function payInvite(me, other) {
+  const r = await db.run(sql`UPDATE profiles SET ref_paid = 1, coins = coins + ${COINS.welcome} WHERE user_id = ${me} AND ref_paid = 0`);
+  if (!r.rowsAffected) return;
+  const n = await db.get(sql`SELECT count(*) AS n FROM profiles WHERE ref = ${other} AND ref_paid = 1`);
+  if (Number(n.n) <= INVITES_PAID) await addCoins(other, COINS.invite);
+}
+
+/* ---------- the league of the week ---------- */
+
+export const weekOf = (t) => Math.floor((Math.floor(t / 86400) + 3) / 7); /* from Monday, UTC */
+const weekLeft = (t) => ((weekOf(t) + 1) * 7 - 3) * 86400 - t;
+const inPack = (w) => sql`week = ${w.week} AND tier = ${w.tier} AND pack = ${w.pack} AND pts > 0`;
+
+/* The player's last week before this one, settled (once: the coins come with it). Gives { tier, rank, n, next, coins, fresh } or null. */
+async function settleWeek(userId, t) {
+  const w = await db.get(sql`SELECT * FROM weeks WHERE user_id = ${userId} AND week < ${weekOf(t)} ORDER BY week DESC LIMIT 1`);
+  if (!w) return null;
+  const n = Number((await db.get(sql`SELECT count(*) AS n FROM weeks WHERE ${inPack(w)}`)).n);
+  const rank = Number((await db.get(sql`SELECT count(*) AS n FROM weeks WHERE ${inPack(w)} AND pts > ${w.pts}`)).n) + 1;
+  const tier = Number(w.tier);
+  let next = tier;
+  if (rank <= LEAGUE.up && Number(w.pts) >= LEAGUE.least * (tier + 1)) next = Math.min(LEAGUE.tiers.length - 1, tier + 1);
+  else if (n >= LEAGUE.small && rank > n - LEAGUE.down) next = Math.max(0, tier - 1);
+  const coins = n >= 3 && rank <= 3 ? COINS.league[rank - 1] : 0;
+  let fresh = false;
+  if (!Number(w.done)) {
+    fresh = (await db.run(sql`UPDATE weeks SET done = 1 WHERE id = ${w.id} AND done = 0`)).rowsAffected > 0;
+    if (fresh && coins) await addCoins(userId, coins);
+  }
+  /* who stayed away for weeks comes back a little lower */
+  return { tier, rank, n, next: Math.max(0, next - Math.max(0, weekOf(t) - Number(w.week) - 1)), coins, fresh };
+}
+async function addWeek(userId, pts, t) {
+  const week = weekOf(t);
+  const r = await db.run(sql`UPDATE weeks SET pts = pts + ${pts}, at = ${t} WHERE user_id = ${userId} AND week = ${week}`);
+  if (r.rowsAffected) return;
+  const last = await settleWeek(userId, t);
+  const tier = last ? last.next : 0;
+  const n = Number((await db.get(sql`SELECT count(*) AS n FROM weeks WHERE week = ${week} AND tier = ${tier}`)).n);
+  await db.run(sql`INSERT INTO weeks (user_id, week, tier, pack, pts, at) VALUES (${userId}, ${week}, ${tier}, ${Math.floor(n / LEAGUE.pack)}, ${pts}, ${t})
+    ON CONFLICT(user_id, week) DO UPDATE SET pts = weeks.pts + excluded.pts`);
+}
+/* The player's pack of this week, and how the last one ended (`last`, with `fresh` when they hadn't seen it). */
+export async function leaguePage(userId, t) {
+  const week = weekOf(t);
+  const last = await settleWeek(userId, t);
+  const mine = await db.get(sql`SELECT * FROM weeks WHERE user_id = ${userId} AND week = ${week}`);
+  const rows = mine ? await db.all(sql`SELECT w.user_id, w.pts, p.code, p.nick, p.look, u.first_name FROM weeks w LEFT JOIN profiles p ON p.user_id = w.user_id LEFT JOIN users u ON u.user_id = w.user_id
+    WHERE w.week = ${week} AND w.tier = ${mine.tier} AND w.pack = ${mine.pack} ORDER BY w.pts DESC, w.at LIMIT ${LEAGUE.pack + 10}`) : [];
+  const tier = mine ? Number(mine.tier) : last ? last.next : 0;
+  return {
+    tier, need: LEAGUE.least * (tier + 1), left: weekLeft(t), last,
+    rows: rows.map((r) => ({ code: r.code, name: shownName(r), look: lookOf(r), pts: Number(r.pts), me: Number(r.user_id) === userId })),
+  };
+}
+
+/* ---------- the last games, and who won against whom ---------- */
+
+/*
+ * A finished game goes into the list of everyone who played (`hs`: their seats); `tape`: its recording. `people`: it
+ * counted, so the two sides' record against each other changes too. Gives the recording's id (0: there is none).
+ */
+export async function keepGame({ game, seats, hs, result, tape, people }, t) {
+  const shown = seats.map((s) => (s ? { name: s.name, code: s.code || null, look: s.look || null, bot: !!s.bot && !s.guest } : null));
+  let id = 0;
+  if (tape && tape.acts.length && hs.length) {
+    const r = await db.run(sql`INSERT INTO tapes (game, seats, result, tape, at) VALUES (${game}, ${JSON.stringify(shown)}, ${JSON.stringify(result)}, ${JSON.stringify(tape)}, ${t}) RETURNING id`);
+    id = Number(r.rows[0].id);
+  }
+  const won = (i) => result.winners.includes(i);
+  for (const i of hs) {
+    const others = shown.filter((s, k) => s && k !== i).map((s) => ({ name: s.name, code: s.code, bot: s.bot }));
+    await db.run(sql`INSERT INTO history (user_id, game, res, others, seat, tape, at) VALUES (${seats[i].id}, ${game}, ${result.draw ? 2 : won(i) ? 1 : 0}, ${JSON.stringify(others)}, ${i}, ${id}, ${t})`);
+    if (!people || result.coop) continue;
+    for (const j of hs) {
+      if (j === i || (!result.draw && won(i) === won(j))) continue;
+      const [w, l, d] = result.draw ? [0, 0, 1] : won(i) ? [1, 0, 0] : [0, 1, 0];
+      await db.run(sql`INSERT INTO rivals (user_id, other_id, wins, losses, draws) VALUES (${seats[i].id}, ${seats[j].id}, ${w}, ${l}, ${d})
+        ON CONFLICT(user_id, other_id) DO UPDATE SET wins = wins + excluded.wins, losses = losses + excluded.losses, draws = draws + excluded.draws`);
+    }
+  }
+  return id;
+}
+export async function historyOf(userId) {
+  const rows = await db.all(sql`SELECT * FROM history WHERE user_id = ${userId} ORDER BY id DESC LIMIT 40`);
+  return rows.map((r) => ({ id: Number(r.id), game: r.game, res: Number(r.res), others: list(r.others), tape: Number(r.tape), at: Number(r.at) }));
+}
+/* A recording, for someone who played in it. */
+export async function tapeOf(userId, id) {
+  const h = Number.isInteger(id) && id > 0 ? await db.get(sql`SELECT seat FROM history WHERE user_id = ${userId} AND tape = ${id} LIMIT 1`) : null;
+  const r = h ? await db.get(sql`SELECT * FROM tapes WHERE id = ${id}`) : null;
+  if (!r) return null;
+  return { game: r.game, seat: Number(h.seat), seats: JSON.parse(r.seats), result: JSON.parse(r.result), tape: JSON.parse(r.tape), at: Number(r.at) };
+}
+/* My games against one other player: { wins, losses, draws } */
+export async function against(me, other) {
+  const r = await db.get(sql`SELECT wins, losses, draws FROM rivals WHERE user_id = ${me} AND other_id = ${other}`);
+  return r ? { wins: Number(r.wins), losses: Number(r.losses), draws: Number(r.draws) } : null;
 }
 
 /* ---------- looks ---------- */
@@ -372,7 +491,9 @@ export async function myPage(userId, t) {
   const row = await db.get(sql`SELECT p.*, u.first_name, u.last_seen FROM profiles p LEFT JOIN users u ON u.user_id = p.user_id WHERE p.user_id = ${userId}`);
   return {
     ...(await pageOf(row, t)), nick: row.nick || '', coins: Number(row.coins), items: list(row.items), look: object(row.look),
-    daily: dailyView(row, t), showOnline: Number(row.show_online) === 1, muted: Math.max(0, Number(row.muted_until) - t), won,
+    daily: dailyView(row, t), showOnline: Number(row.show_online) === 1, calls: Number(row.calls) === 1,
+    invited: Number((await db.get(sql`SELECT count(*) AS n FROM profiles WHERE ref = ${userId} AND ref_paid = 1`)).n), muted: Math.max(0, Number(row.muted_until) - t), won,
   };
 }
+export const setCalls = (userId, on) => db.run(sql`UPDATE profiles SET calls = ${on ? 1 : 0} WHERE user_id = ${userId}`);
 export const setOnline = (userId, on) => db.run(sql`UPDATE profiles SET show_online = ${on ? 1 : 0} WHERE user_id = ${userId}`);

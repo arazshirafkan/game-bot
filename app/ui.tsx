@@ -4,7 +4,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { itemOf } from '../tgcloud/lib/config.js';
 import { ART, COVER } from './art.js';
-import { n } from './i18n';
+import { n, t } from './i18n';
 import { haptic } from './tg';
 
 const ICONS: Record<string, string> = {
@@ -14,6 +14,12 @@ const ICONS: Record<string, string> = {
   settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
   share: 'M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v14',
   play: 'M7 4.5v15l13-7.5z',
+  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.5 2',
+  pause: 'M7 5h3v14H7zM14 5h3v14h-3z',
+  first: 'M17 5l-7 7 7 7M7 5v14',
+  eye: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  replay: 'M4 11a8 8 0 1 1 2.3 5.7M4 4v7h7M10.5 9.5v5l4-2.5z',
+  hand: 'M8 12.5V6a1.5 1.5 0 0 1 3 0v5M11 10.500V4.500a1.500 1.500 0 0 1 3 0V11M14 11V6a1.500 1.500 0 0 1 3 0v8.500A6.500 6.500 0 0 1 10.500 21C7 21 5.500 18.500 3.500 14.500a1.500 1.500 0 0 1 2.600-1.500L8 15.500',
   crown: 'M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z',
   check: 'M5 12.5l4.5 4.5L19 7',
   refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
@@ -166,7 +172,7 @@ export function TimerRing({ left, total, size = 34 }: { left: number; total: num
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={low ? 'var(--bad)' : 'var(--brand)'} stroke-width="3" stroke-linecap="round"
           stroke-dasharray={c} stroke-dashoffset={c * (1 - frac)} transform={`rotate(-90 ${size / 2} ${size / 2})`} style={{ transition: 'stroke-dashoffset 250ms linear' }} />
       </svg>
-      <span>{n(Math.ceil(remain))}</span>
+      <span>{remain >= 3600 ? t('hours_n', { n: Math.round(remain / 3600) }) : remain >= 600 ? `${n(Math.ceil(remain / 60))}′` : n(Math.ceil(remain))}</span>
     </div>
   );
 }

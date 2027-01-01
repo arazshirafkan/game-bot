@@ -1,11 +1,11 @@
 // The "friends" tab: friends and requests, chats (everyone's, the groups', the friends'), voice rooms, tournaments.
 import { useEffect, useState } from 'preact/hooks';
-import { CLUB_ICONS, RANKED_GAMES, TOURNEY_SIZES } from '../../tgcloud/lib/config.js';
-import { parsePayload } from '../../tgcloud/lib/payload.js';
+import { CLUB_ICONS, COINS, RANKED_GAMES, TOURNEY_SIZES } from '../../tgcloud/lib/config.js';
+import { invitePayload, parsePayload } from '../../tgcloud/lib/payload.js';
 import { useApp } from '../ctx';
 import { n, t } from '../i18n';
-import { ago, type Club, type Head, inbox, isFresh, loadInbox, type Look, PersonRow, social } from '../social';
-import { call, copyText, haptic } from '../tg';
+import { ago, type Club, type Head, inbox, isFresh, loadInbox, type Look, mine, PersonRow, social } from '../social';
+import { call, canShare, copyText, haptic, onSite, openLink, shareLink, siteLink } from '../tg';
 import { Avatar, Button, GameArt, Icon, Segmented, Spinner, toast } from '../ui';
 import { errorText } from '../useRoom';
 import type { Cup } from './Cup';
@@ -17,6 +17,28 @@ let last: Part = 'friends';
 export function lineOf(h: Head) {
   const text = h.phrase === -2 ? `🎮 ${t('so_invite_line')}` : h.phrase >= 0 ? t(`chat_q${h.phrase}`) : h.text;
   return <bdi>{h.me ? `${t('lobby_you')}: ` : ''}{text}</bdi>;
+}
+
+/* One's own link: a newcomer who comes by it brings coins to both. */
+function Invited({ code }: { code: string }) {
+  const page = mine.use();
+  const [link, setLink] = useState('');
+  useEffect(() => {
+    if (onSite) setLink(siteLink(invitePayload(code)));
+    else call<{ link: string }>('social', { do: 'link' }).then((r) => setLink(r.link)).catch(() => { /* the button stays off */ });
+  }, [code]);
+  const share = async () => {
+    haptic.medium();
+    if (!onSite) openLink(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(t('ref_msg'))}`);
+    else if (!canShare() || !(await shareLink(link, t('ref_msg')))) { if (await copyText(link)) toast(t('invite_copied'), 'good'); }
+  };
+  return (
+    <div class="card refer">
+      <span class="refer-art">🎁</span>
+      <div class="spacer"><b>{t('ref_title')}</b><small class="hint">{t('ref_text', { a: COINS.invite, b: COINS.welcome })}</small>{!!page?.invited && <small>{t('ref_count', { n: page.invited })}</small>}</div>
+      <Button small disabled={!link} onClick={share}>{t('ref_share')}</Button>
+    </div>
+  );
 }
 
 function Friends() {
@@ -43,6 +65,7 @@ function Friends() {
         <input value={code} maxLength={9} dir="ltr" placeholder={t('so_code_ph')} aria-label={t('so_code_ph')} autocapitalize="characters" onInput={(e) => setCode((e.target as HTMLInputElement).value)} />
         <Button small disabled={code.trim().length < 8}>{t('so_add')}</Button>
       </form>
+      <Invited code={box.code} />
       {box.asks.length > 0 && <div class="card list asks">{box.asks.map((p) => (
         <PersonRow key={p.code} p={p} note={t('so_wants')}>
           <button class="icon-btn ok" aria-label={t('so_accept')} onClick={() => answer(p.code, true)}><Icon name="check" size={18} /></button>

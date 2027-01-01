@@ -51,6 +51,8 @@ function interval(room: RoomView, idleMs: number, chatting: boolean) {
   else if (room.status === 'playing') ms = room.game === 'march' ? 700 : LIVE.includes(room.game) ? 1000 : myTurn(room) && !room.open ? 2500 : 1100;
   else if (room.status === 'finished') ms = 2000;
   else ms = 6000;
+  /* a day for a move: nobody has to be quick */
+  if (room.opts?.pace === 'slow' && idleMs > 60000) ms = Math.max(ms, 6000);
   if (idleMs > 90000) ms = Math.max(ms, 4000);
   return ms;
 }
@@ -58,6 +60,7 @@ function interval(room: RoomView, idleMs: number, chatting: boolean) {
 export function useRoom(game: string, roomId: string, onMoved: (room: string) => void) {
   const [room, setRoom] = useState<RoomView>(null);
   const [fatal, setFatal] = useState('');
+  const [eyes, setEyes] = useState(0); /* how many watch without playing */
   const [busy, setBusy] = useState(false);
   const ref = useRef({ room: null as RoomView, timer: 0, active: true, failures: 0, changedAt: Date.now(), alive: true, busy: false, chat: 0, chatting: false, sig: undefined as number | undefined, talkAt: 0 });
   const [talk, setTalk] = useState<Talk | null>(null);
@@ -107,6 +110,7 @@ export function useRoom(game: string, roomId: string, onMoved: (room: string) =>
       if (!s.alive) return;
       if (v.moved) { onMoved(v.moved); return; }
       apply(v);
+      setEyes(v.eyes || 0);
       addMessages(v.chat);
       if (v.talk && s.room && s.room.status !== 'waiting') {
         s.sig = v.talk.sig;
@@ -208,5 +212,5 @@ export function useRoom(game: string, roomId: string, onMoved: (room: string) =>
   }, []);
   const chat: ChatState = { ...messages, send, read, setOpen };
 
-  return { room, fatal, busy, move, action, chat, talk, hear, signal };
+  return { room, eyes, fatal, busy, move, action, chat, talk, hear, signal };
 }

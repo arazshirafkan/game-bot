@@ -179,3 +179,15 @@ test('quick wits: nobody votes for their own, names come with the result', () =>
   s = quips.act(s, 2, { type: 'vote', i: at(1) }).state;
   assert.deepEqual(s.pts.slice(0, 3), [1, 4, 0]);
 });
+
+test('the lists of config.js fit the rules: which games have a pace, and which are recorded', async () => {
+  const { CLOCKED, PACE_GAMES, TAPED_GAMES, ROOM_GAMES: ALL } = await import('../../tgcloud/lib/config.js');
+  const { MODS: M } = await import('../../tgcloud/lib/rooms.js');
+  for (const g of ALL) {
+    const m = M[g];
+    const runs = !!(m.LOOSE || m.clock || m.tick || m.expire);
+    assert.equal(CLOCKED.includes(g), runs, `${g} runs on a clock`);
+    assert.equal(PACE_GAMES.includes(g), !runs, `${g} has a pace`);
+    if (TAPED_GAMES.includes(g)) assert.ok(!runs, `${g} is recorded`);
+  }
+});

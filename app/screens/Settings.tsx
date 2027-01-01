@@ -4,6 +4,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { LANGS, t as tr } from '../../tgcloud/lib/i18n/index.js';
 import { useApp } from '../ctx';
 import { lang, t } from '../i18n';
+import { saveView, setSounds, soundsOn, play as sound, viewPrefs } from '../sound';
 import { haptic, hapticsEnabled, onSite, setHaptics } from '../tg';
 import { loadMine, mine, type Person, PersonRow, social } from '../social';
 import { Button, Icon, Spinner, toast } from '../ui';
@@ -17,6 +18,9 @@ export function Settings() {
   const [busy, setBusy] = useState(false);
   const page = mine.use();
   const [blocks, setBlocks] = useState(false);
+  const [snd, setSnd] = useState(soundsOn());
+  const [view, setView] = useState(viewPrefs());
+  const look = (p: Partial<typeof view>) => { const v = { ...view, ...p }; haptic.medium(); setView(v); saveView(v); };
 
   async function pick(l: string) {
     if (l === lang() || busy) return;
@@ -64,6 +68,15 @@ export function Settings() {
           <span class={`switch${page?.showOnline ? ' on' : ''}`}><i /></span>
         </button>
         <button class="list-item option" onClick={() => { haptic.tap(); setBlocks(true); }}><span class="flag">🚫</span><span class="spacer">{t('so_block_list')}</span></button>
+      </div>
+      <div class="section-title">{t('st_look')}</div>
+      <div class="card list">
+        {([['🔔', 'st_calls', !!page?.calls, async () => { if (page && (await social('calls', { on: !page.calls }))) { haptic.medium(); loadMine(); } }],
+          ['🔊', 'st_sound', snd, () => { setSounds(!snd); setSnd(!snd); haptic.medium(); sound('turn'); }],
+          ['🔎', 'st_big', view.big, () => look({ big: !view.big })],
+          ['🍃', 'st_calm', view.calm, () => look({ calm: !view.calm })]] as [string, string, boolean, () => void][]).map(([icon, k, on, flip]) => (
+          <button key={k} class="list-item option" data-set={k} disabled={k === 'st_calls' && !page} onClick={flip}><span class="flag">{icon}</span><span class="spacer">{t(k)}</span><span class={`switch${on ? ' on' : ''}`}><i /></span></button>
+        ))}
       </div>
       {blocks && <Blocks onClose={() => setBlocks(false)} />}
       {account && (

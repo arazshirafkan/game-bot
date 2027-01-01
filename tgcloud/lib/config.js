@@ -39,6 +39,10 @@ export const RESERVE_TTL = 180; /* an inviter's reserved seat is released if the
 export const ROOM_WAIT_TTL = 2 * 3600; /* a room nobody joined is deleted after this */
 export const ROOM_IDLE_TTL = 15 * 60; /* a game where nothing happened for this long is closed */
 export const ROOM_KEEP_TTL = 2 * 24 * 3600; /* finished / closed rooms are deleted after this */
+export const SLOW_WAIT_TTL = 3 * 86400; /* a slow game (a day for a move) waits this long for its players … */
+export const SLOW_IDLE_TTL = 5 * 86400; /* … and is closed when nobody looked at it for this long */
+export const TAPE_TTL = 30 * 86400; /* recorded games and the list of a player's last games are kept this long */
+export const TAPE_MAX = 900; /* moves; a longer game isn't recorded */
 
 /*
  * Voice: the players' devices talk to each other directly (WebRTC); the server only passes their first messages
@@ -70,6 +74,20 @@ export const ROOM_GAMES = [
   'draw', 'trivia', 'bingo', 'blanks', 'island', 'wolf', 'council',
   'pairs', 'clash', 'stacks', 'bounce', 'march', 'quest', 'flick', 'nine', 'cut', 'baloot', 'quartet', 'quips',
 ];
+/*
+ * The time for a move, chosen before a game: a factor for the game's own time, or a day ("slow": everybody plays when
+ * they find the time, the bot says whose turn it is). Not for games whose clock is a part of the game.
+ */
+export const PACES = { fast: 0.5, calm: 2.5, slow: 0 };
+export const SLOW_SEC = 86400;
+const CLOCKED = ['hearts', 'bluff', 'crib', 'blackjack', 'penalty', 'arena', 'wordhunt', 'draw', 'trivia', 'bingo', 'blanks', 'island', 'wolf', 'council', 'pairs', 'clash', 'stacks', 'bounce', 'march', 'quest', 'flick', 'quips'];
+export const PACE_GAMES = ROOM_GAMES.filter((g) => !CLOCKED.includes(g));
+/* Games with nothing hidden: their moves are kept (rooms.js), so they can be watched again from the first to the last. */
+export const TAPED_GAMES = ['bg', 'ludo', 'chess', 'checkers', 'four', 'mancala', 'yacht', 'reversi', 'dots', 'ttt', 'snakes', 'mill', 'walls', 'pool', 'darts', 'bowling', 'golf', 'hoops', 'carrom', 'archery', 'tanks', 'cups', 'skee', 'slide', 'estate', 'realm', 'gems', 'polys', 'go', 'legion', 'nine', 'cut'];
+/* Two may agree on a draw / on taking the last move back (among friends only). */
+export const DRAW_OFFERS = ['chess', 'checkers', 'reversi', 'four', 'dots', 'mancala', 'mill', 'walls', 'go', 'gems', 'legion'];
+export const TAKE_BACKS = ['chess', 'checkers', 'reversi', 'four', 'dots', 'mancala', 'mill', 'walls', 'go'];
+export const ASKS_MAX = 3; /* questions of each kind per player and game */
 /* Solo games played from a seed and replayed by the server (lib/solo.js); their score is the best one, not a sum. */
 export const BEST_GAMES = ['fusion', 'tiles', 'bubble', 'burst', 'hop', 'dungeon', 'tubes', 'sweeper'];
 /* The best known games come first wherever games are listed: this is the first page of inline results. */
@@ -128,7 +146,8 @@ export const NICK_MAX = 20;
 export const REPORT_REASONS = ['spam', 'rude', 'cheat', 'name', 'other'];
 
 /* Coins are earned by playing and buy looks, nothing else. */
-export const COINS = { start: 50, win: 5, game: 2, season: [300, 200, 100], cup: 15 };
+export const COINS = { start: 50, win: 5, game: 2, season: [300, 200, 100], cup: 15, league: [100, 60, 30], invite: 100, welcome: 60, challenge: 10 };
+export const INVITES_PAID = 50; /* newcomers a player gets coins for */
 export const DAILY_COINS = [10, 15, 20, 25, 30, 40, 60];
 export const QUESTS = [
   { id: 'play3', what: 'play', need: 3, coins: 15 }, { id: 'win1', what: 'win', need: 1, coins: 15 }, { id: 'win3', what: 'win', need: 3, coins: 30 },
@@ -156,6 +175,11 @@ export const BADGES = [
   { id: 'friendly', icon: '🤝', what: 'friends', need: 5 }, { id: 'faithful', icon: '🔥', what: 'streak', need: 7 }, { id: 'wordy', icon: '🔤', what: 'words', need: 10 },
   { id: 'cup', icon: '🥇', what: 'cups', need: 1 }, { id: 'season', icon: '🌟', what: 'honors', need: 1 }, { id: 'level10', icon: '💎', what: 'level', need: 10 },
 ];
+
+/* The week's league: players of one tier in packs; at the end the first move up, the last down. */
+export const LEAGUE = { tiers: ['🌱', '🥉', '🥈', '🥇', '💠', '👑'], pack: 30, up: 7, down: 5, small: 12, least: 15 }; /* small: nobody moves down in a pack smaller than this; least: points needed to move up, times the tier (from 1) */
+/* The solo game of the day: the same one, from the same seed, for everybody; one try. */
+export const CHALLENGE_GAMES = BEST_GAMES.filter((g) => g !== 'fusion');
 
 /* Chats outside of rooms. */
 export const TALK_KEEP_SEC = 30 * 86400; /* messages between friends and in groups are kept this long */

@@ -232,7 +232,7 @@ await scenario('tic-tac-toe: two players join from the link, turns are enforced,
   assert.match(mock.getInline(inlineTtt).plain, /در حال بازی/);
   const c = ok(await api('joinRoom', U.eve, { room: tttRoom, game: 'ttt' }, 'chatA'));
   assert.equal(c.you, -1, 'a third person watches');
-  assert.deepEqual(await api('getState', U.ali, { room: tttRoom, since: b.ver }), { result: { same: true, ver: b.ver } });
+  assert.deepEqual(await api('getState', U.ali, { room: tttRoom, since: b.ver }), { result: { same: true, ver: b.ver, eyes: 1 } }, 'and the players see that someone does');
   assert.equal((await api('move', U.dan, { room: tttRoom, ver: b.ver, action: { type: 'mark', cell: 0 } })).code, 'NOT_YOUR_TURN');
   let v = b.ver;
   for (const [u, cell] of [[U.ali, 0], [U.dan, 3], [U.ali, 1], [U.dan, 4]]) v = ok(await api('move', u, { room: tttRoom, ver: v, action: { type: 'mark', cell } })).ver;
@@ -1299,6 +1299,215 @@ await scenario('the host sends someone out of the lobby; news from the owner', a
   await press(U.owner, 'ad:nw', s.result.result.message_id);
   await dm(U.owner, 'New games are here');
   assert.equal(ok(await soc(U.eve, 'news')).news.text, 'New games are here');
+});
+
+// ---------- what the time for a move can be, games that are kept, the league ----------
+
+const playTo = async (room, game, users, limit = 400) => {
+  const { MODS } = await import('../tgcloud/lib/rooms.js');
+  let v = ok(await api('getState', users[0], { room }));
+  for (let i = 0; i < limit && v.status === 'playing'; i += 1) {
+    const u = users[v.state.turn] || users[0];
+    const mine = ok(await api('getState', u, { room }));
+    const action = MODS[game].auto(JSON.parse(row('SELECT state FROM rooms WHERE id = ?', room).state), mine.you, Math.random);
+    v = ok(await api('move', u, { room, ver: mine.ver, action }));
+  }
+  return v;
+};
+
+await scenario('a day per move: the room waits for days, the bot says whose turn it is (not to someone who is looking, nor when switched off), and it stands in "your games"', async () => {
+  assert.equal((await api('createRoom', U.dan, { game: 'chess', pace: 'slow', match: true })).code, 'BAD_OPTS', 'nobody waits a day for a stranger');
+  assert.equal((await api('createRoom', U.dan, { game: 'quest', pace: 'fast' })).code, 'BAD_OPTS', 'a game with a clock of its own');
+  const fast = ok(await api('createRoom', U.dan, { game: 'chess', pace: 'fast' }));
+  const calm = ok(await api('createRoom', U.dan, { game: 'chess', pace: 'calm' }));
+  assert.ok(fast.turnSec < calm.turnSec / 4);
+  await dm(U.dan, '/start');
+  await dm(U.bea, '/start');
+  const room = ok(await api('createRoom', U.dan, { game: 'chess', pace: 'slow' })).id;
+  tick(86400);
+  ok(await api('createRoom', U.eve, { game: 'ttt' })); // old rooms are swept now
+  let v = ok(await api('joinRoom', U.bea, { room, game: 'chess' }));
+  assert.equal(v.status, 'playing');
+  assert.equal(v.turnSec, 86400);
+  const who = [U.dan, U.bea];
+  let mover = v.state.turn;
+  const move = async (from, to) => {
+    const start = mock.state.calls.length;
+    const s = ok(await api('getState', who[mover], { room }));
+    v = ok(await api('move', who[mover], { room, ver: s.ver, action: { type: 'move', from, to } }));
+    mover = 1 - mover;
+    return sent(mock.state.calls.slice(start)).filter((c) => c.params.chat_id === who[mover].id);
+  };
+  tick(3600);
+  const told = await move(52, 36);
+  assert.equal(told.length, 1);
+  assert.match(told[0].params.text, mover === 0 ? /your turn/ : /à vous de jouer/);
+  assert.match(buttonOf(told[0]).web_app.url, new RegExp(`sp=s_${room}$`));
+  const list = ok(await api('social', who[mover], { do: 'games' })).list;
+  assert.deepEqual([list[0].id, list[0].turn, list[0].slow], [room, true, true]);
+  ok(await api('getState', who[1 - mover], { room }));
+  assert.equal((await move(12, 28)).length, 0, 'the other one is looking');
+  ok(await api('social', who[1 - mover], { do: 'calls', on: false }));
+  tick(3600);
+  assert.equal((await move(62, 45)).length, 0, 'switched off');
+  ok(await api('social', who[mover], { do: 'calls', on: true }));
+  tick(86400 + 60);
+  const late = ok(await api('getState', who[1 - mover], { room }));
+  assert.equal(late.state.turn, 1 - mover, 'after a day without a move the computer makes one');
+  assert.equal(late.status, 'playing');
+  ok(await api('roomAction', who[0], { room, action: 'leave' }));
+});
+
+await scenario('a move taken back, a draw agreed on: only when the other one says yes, never against strangers; a computer player gives moves back at once', async () => {
+  let v = ok(await api('createRoom', U.dan, { game: 'four' }));
+  const room = v.id;
+  ok(await api('joinRoom', U.eve, { room, game: 'four' }));
+  const who = [U.dan, U.eve];
+  const state = () => api('getState', U.dan, { room }).then(ok);
+  const drop = async (col) => { const s = await state(); return ok(await api('move', who[s.state.turn], { room, ver: s.ver, action: { type: 'drop', col } })); };
+  v = await state();
+  const first = v.state.turn;
+  const before = JSON.stringify(v.state.b || v.state.board);
+  assert.equal(v.can.back, false, 'there is nothing to take back');
+  await drop(3);
+  assert.equal((await api('roomAction', who[1 - first], { room, action: 'ask', what: 'back' })).code, 'BAD_ACTION');
+  ok(await api('roomAction', who[first], { room, action: 'ask', what: 'back' }));
+  assert.equal((await api('roomAction', who[first], { room, action: 'answer', yes: true })).code, 'BAD_ACTION', 'not one\'s own question');
+  assert.deepEqual(ok(await api('getState', who[1 - first], { room })).ask, { what: 'back', mine: false });
+  v = ok(await api('roomAction', who[1 - first], { room, action: 'answer', yes: true }));
+  assert.equal(v.state.turn, first);
+  assert.equal(JSON.stringify(v.state.b || v.state.board), before);
+  assert.equal(v.back, 1);
+  await drop(2);
+  await drop(2);
+  ok(await api('roomAction', U.eve, { room, action: 'ask', what: 'draw' }));
+  v = ok(await api('roomAction', U.dan, { room, action: 'answer', yes: false }));
+  assert.deepEqual([v.status, v.said.yes, v.ask], ['playing', false, undefined]);
+  ok(await api('roomAction', U.eve, { room, action: 'ask', what: 'draw' }));
+  v = ok(await api('roomAction', U.dan, { room, action: 'answer', yes: true }));
+  assert.deepEqual([v.status, v.result.draw, v.result.agreed], ['finished', true, true]);
+  assert.equal(ok(await api('social', U.dan, { do: 'player', code: v.seats[1].code })).versus.draws, 1);
+
+  const bot = ok(await api('createRoom', U.dan, { game: 'four' })).id;
+  v = ok(await api('roomAction', U.dan, { room: bot, action: 'bots' }));
+  const at = v.state.seq;
+  v = ok(await api('move', U.dan, { room: bot, ver: v.ver, action: { type: 'drop', col: 0 } }));
+  assert.equal(v.can.draw, false);
+  v = ok(await api('roomAction', U.dan, { room: bot, action: 'ask', what: 'back' }));
+  assert.deepEqual([v.state.seq, v.state.turn], [at, 0]);
+  ok(await api('roomAction', U.dan, { room: bot, action: 'leave' }));
+});
+
+await scenario('the last games: every game with nothing hidden is recorded and gives the same end when it is played again; only its players see it', async () => {
+  const { TAPED_GAMES, TAKE_BACKS, DRAW_OFFERS } = await import('../tgcloud/lib/config.js');
+  const { MODS, rewind } = await import('../tgcloud/lib/rooms.js');
+  for (const g of TAKE_BACKS.concat(DRAW_OFFERS)) assert.ok(TAPED_GAMES.includes(g), g);
+  for (const game of ['chess', 'bg', 'ludo', 'go', 'pool']) {
+    const room = ok(await api('createRoom', U.dan, { game, size: 2 })).id;
+    ok(await api('joinRoom', U.eve, { room, game }));
+    const seats = game === 'ludo' ? [U.dan, null, U.eve] : [U.dan, U.eve];
+    const v = await playTo(room, game, seats, 900);
+    const list = ok(await api('social', U.eve, { do: 'history' })).list;
+    if (v.status !== 'finished') { ok(await api('roomAction', U.dan, { room, action: 'leave' })); continue; }
+    assert.equal(list[0].game, game);
+    assert.equal(list[0].others[0].name, 'Dan <b>');
+    assert.ok(v.tape > 0 && list[0].tape === v.tape, `${game} was recorded`);
+    const r = ok(await api('social', U.eve, { do: 'tape', id: v.tape }));
+    const end = rewind(game, r.tape);
+    assert.deepEqual(MODS[game].outcome(end).winners, r.result.winners, game);
+    assert.deepEqual(end, JSON.parse(row('SELECT state FROM rooms WHERE id = ?', room).state), `${game}: the same end`);
+    assert.equal((await api('social', U.ali, { do: 'tape', id: v.tape })).code, 'NO_TAPE');
+    assert.equal(JSON.parse(row('SELECT meta FROM rooms WHERE id = ?', room).meta).tape, undefined, 'the room keeps no second copy');
+  }
+});
+
+await scenario('watching: games of friends and of people who found each other are listed, others are not; a watcher sees the board and has no seat', async () => {
+  const a = ok(await api('createRoom', U.dan, { game: 'dots', match: true, size: 2 }));
+  ok(await api('createRoom', U.eve, { game: 'dots', match: true, size: 2 }));
+  const own = ok(await api('createRoom', U.ivan, { game: 'dots' })).id;
+  ok(await api('roomAction', U.ivan, { room: own, action: 'bots' }));
+  const live = ok(await api('social', U.bea, { do: 'live' })).list;
+  assert.ok(live.some((r) => r.id === a.id && r.seats.length === 2));
+  assert.ok(!live.some((r) => r.id === own), 'a stranger\'s game with the computer is nobody else\'s business');
+  const w = ok(await api('joinRoom', U.bea, { room: a.id, game: 'dots' }));
+  assert.equal(w.you, -1);
+  assert.equal(ok(await api('getState', U.dan, { room: a.id })).eyes, 1);
+  ok(await api('social', U.dan, { do: 'online', on: false }));
+  assert.ok(!ok(await api('social', U.bea, { do: 'live' })).list.some((r) => r.id === a.id), 'who is not shown online is not shown here');
+  ok(await api('social', U.dan, { do: 'online', on: true }));
+  for (const [u, room] of [[U.dan, a.id], [U.ivan, own]]) ok(await api('roomAction', u, { room, action: 'leave' }));
+});
+
+await scenario('the league: points for every game, three times as many with people; the week ends, the first move up with coins; groups have a table too', async () => {
+  const { weekOf } = await import('../tgcloud/lib/social.js');
+  const { LEAGUE } = await import('../tgcloud/lib/config.js');
+  const now = () => Math.floor(clock / 1000);
+  tick(7 * 86400);
+  const game = async (x, y) => {
+    const room = ok(await api('createRoom', x, { game: 'rps' })).id;
+    ok(await api('joinRoom', y, { room, game: 'rps' }));
+    ok(await api('roomAction', y, { room, action: 'leave' }));
+  };
+  const week = weekOf(now());
+  await game(U.dan, U.eve);
+  await game(U.dan, U.ivan);
+  const p = ok(await api('social', U.dan, { do: 'league' }));
+  assert.deepEqual([p.rows[0].me, p.rows[0].pts], [true, 24]);
+  assert.ok(p.left > 0 && p.left <= 7 * 86400);
+  const club = ok(await api('social', U.dan, { do: 'clubNew', name: 'Weekly', icon: '🎲' })).id;
+  assert.deepEqual(ok(await api('social', U.dan, { do: 'league' })).clubs.map((c) => [c.id, c.pts, c.mine]), [[club, 24, true]]);
+  assert.equal(ok(await api('social', U.dan, { do: 'club', id: club })).people[0].pts, 24);
+  const { tier } = p;
+  assert.equal(p.need, LEAGUE.least * (tier + 1));
+  rawDatabase().prepare('UPDATE weeks SET pts = ? WHERE user_id = ? AND week = ?').run(p.need, U.dan.id, week);
+  rawDatabase().prepare('UPDATE weeks SET tier = ?, pack = 0 WHERE week = ?').run(tier, week);
+  const coins = ok(await api('social', U.dan, { do: 'me' })).coins;
+  tick(7 * 86400);
+  const next = ok(await api('social', U.dan, { do: 'league' }));
+  assert.deepEqual([next.last.rank, next.last.next, next.last.fresh, next.tier], [1, tier + 1, true, tier + 1], 'enough points for the next tier');
+  assert.equal(ok(await api('social', U.dan, { do: 'league' })).last.fresh, false, 'the coins come once');
+  assert.ok(ok(await api('social', U.dan, { do: 'me' })).coins >= coins + 100);
+  assert.equal(weekOf(now()), week + 1);
+});
+
+await scenario('bringing a friend: the link leads a newcomer in, both get coins with the first finished game, once; who was here before does not count', async () => {
+  const code = ok(await api('social', U.dan, { do: 'me' })).code;
+  const fresh = person(800000777, 'Nia');
+  join(fresh, -1001, -1002);
+  const before = ok(await api('social', U.dan, { do: 'me' })).coins;
+  await dm(fresh, `/start i_${code}`);
+  assert.equal(ok(await api('social', fresh, { do: 'cameBy', code })).ok, false, 'counted once');
+  assert.equal(ok(await api('social', U.eve, { do: 'cameBy', code })).ok, false, 'an old acquaintance');
+  assert.ok(ok(await api('social', fresh, { do: 'friends' })).asks.some((x) => x.code === code), 'the inviter asks to be friends');
+  assert.equal(ok(await api('social', U.dan, { do: 'me' })).coins, before);
+  for (let i = 0; i < 2; i += 1) {
+    const room = ok(await api('createRoom', fresh, { game: 'rps' })).id;
+    ok(await api('roomAction', fresh, { room, action: 'bots' }));
+    for (let k = 0, v = ok(await api('getState', fresh, { room })); k < 40 && v.status === 'playing'; k += 1) v = ok(await api('move', fresh, { room, ver: v.ver, action: { type: 'pick', pick: 'rps'[k % 3] } }));
+    assert.equal(row('SELECT status FROM rooms WHERE id = ?', room).status, 'finished');
+  }
+  assert.equal(ok(await api('social', U.dan, { do: 'me' })).coins, before + 100);
+  assert.equal(ok(await api('social', U.dan, { do: 'me' })).invited, 1);
+});
+
+await scenario('the challenge of the day: one game and seed for everybody, one try, a table', async () => {
+  const c = ok(await api('social', U.dan, { do: 'challenge' }));
+  assert.equal(c.state, 'new');
+  const a = ok(await api('fusion', U.dan, { action: 'start', day: true }));
+  assert.deepEqual(ok(await api('fusion', U.dan, { action: 'start', day: true })), a, 'the same try goes on');
+  const b = ok(await api('fusion', U.eve, { action: 'start', day: true }));
+  assert.deepEqual([a.seed, a.game], [b.seed, b.game]);
+  assert.equal(a.game, c.game);
+  const { moves } = playSolo(c.game, a.seed, Math.random, c.game === 'hop' ? 3000 : 60);
+  tick(80000 - ((Math.floor(clock / 1000)) % 86400) > 0 ? 3600 : 10);
+  const s = await api('fusion', U.dan, { action: 'submit', run: a.run, moves });
+  if (!s.code) {
+    assert.equal((await api('fusion', U.dan, { action: 'start', day: true })).code, 'TRIED');
+    const d = ok(await api('social', U.dan, { do: 'challenge' }));
+    assert.deepEqual([d.state, d.score, d.rank, d.n], ['done', s.result.score, 1, 1]);
+  } else assert.fail(s.code);
+  tick(86400);
+  assert.equal(ok(await api('social', U.dan, { do: 'challenge' })).state, 'new');
 });
 
 await scenario('every refused Bot API call was an expected one; no unexpected console.error', async () => {

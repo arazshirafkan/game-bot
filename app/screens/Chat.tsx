@@ -5,12 +5,16 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { CHAT_MAX, CHAT_PHRASES } from '../../tgcloud/lib/config.js';
 import { n, t } from '../i18n';
+import { play as sound } from '../sound';
 import { haptic } from '../tg';
 import { Avatar, Icon } from '../ui';
 import type { ChatState, Message } from '../useRoom';
 
 const EMOJI = ['😂', '😍', '😎', '😭', '😡', '👏', '🔥', '❤️'];
 const textOf = (m: Message) => (m.phrase >= 0 ? t(`chat_q${m.phrase}`) : m.text);
+
+/* One emoji alone: it flies over the board (Waves in Room.tsx) instead of standing in a bubble. */
+export const isWave = (s: string) => s.length <= 8 && /^\p{Extended_Pictographic}\uFE0F?$/u.test(s);
 
 const MUTE_KEY = 'chat-muted';
 const muted = () => {
@@ -47,7 +51,9 @@ export function ChatBubble({ chat, open }: { chat: ChatState; open: boolean }) {
     const before = seen.current;
     seen.current = last ? last.id : 0;
     if (before === null || !last || last.id <= before || last.me || open || muted()) return undefined;
+    if (last.phrase < 0 && isWave(last.text)) return undefined;
     setShown(last);
+    sound('note');
     haptic.soft();
     const id = window.setTimeout(() => setShown(null), 4200);
     return () => window.clearTimeout(id);

@@ -9,8 +9,10 @@ export type Account = { email: string; web: boolean; telegram: boolean };
 export type Tab = 'home' | 'ranks' | 'social' | 'profile' | 'settings';
 export type Route =
   | { name: 'tabs'; tab: Tab }
-  | { name: 'room'; game: string; room: string }
-  | { name: 'solo'; game: string }
+  | { name: 'room'; game: string; room: string; watch?: boolean }
+  | { name: 'solo'; game: string; day?: boolean } /* day: the challenge of the day */
+  | { name: 'live' }
+  | { name: 'tape'; id: number } /* a recorded game */
   | { name: 'chat'; ch: string; title: string } /* lib/clubs.js: l, d:<code>, g:<group> */
   | { name: 'cup'; id: number }
   | { name: 'shop' }

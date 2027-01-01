@@ -14,11 +14,14 @@ import './styles/arcade.css';
 import './styles/party.css';
 import './styles/solo.css';
 import './styles/social.css';
+import './styles/more.css';
 import { render } from 'preact';
 import { App } from './App';
+import { setView, viewPrefs } from './sound';
 import { initTelegram, logEvent } from './tg';
 
 initTelegram();
+setView(viewPrefs());
 window.addEventListener('error', (e) => logEvent('js-error', { msg: String(e.message).slice(0, 160), at: `${String(e.filename || '').split('/').pop()}:${e.lineno}` }));
 window.addEventListener('unhandledrejection', (e) => logEvent('js-reject', { msg: String((e.reason && e.reason.message) || e.reason).slice(0, 160) }));
 render(<App />, document.getElementById('app')!);

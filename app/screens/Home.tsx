@@ -7,6 +7,7 @@ import { call, haptic } from '../tg';
 import { Avatar, GameArt, GameCover, Icon } from '../ui';
 import { Coins, mine } from '../social';
 import { Daily, News } from './Daily';
+import { Challenge, MyGames } from './Games';
 import { Setup } from './Setup';
 
 const RECENT = 'recent';
@@ -66,7 +67,9 @@ export function Home() {
       </button>
 
       <News />
+      <MyGames />
       <Daily />
+      <Challenge />
 
       <label class="search">
         <Icon name="search" size={18} />
@@ -80,6 +83,7 @@ export function Home() {
         </div>
       )}
 
+      {!q && cat === 'all' && <button class="card live-link" onClick={() => { haptic.tap(); go({ name: 'live' }); }}><i class="live-dot" /><b>{t('live_title')}</b><span class="spacer" /><Icon name="eye" size={18} /></button>}
       {!q && <div class="cats" role="tablist">
         {['all', ...Object.keys(CATEGORIES)].map((c) => (
           <button key={c} class={`cat${cat === c ? ' on' : ''}`} role="tab" aria-selected={cat === c} onClick={() => { haptic.select(); setCat(c); }}>{t(`cat_${c}`)}</button>

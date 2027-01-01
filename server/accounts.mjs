@@ -129,12 +129,16 @@ function mergePeople(from, to) {
     run('DELETE FROM profiles WHERE user_id = ?', from);
   }
   /* where both have a row for the same thing, the Telegram player's stays */
-  for (const [table, cols] of [['ratings', ['user_id']], ['friends', ['user_id', 'friend_id']], ['blocks', ['user_id', 'target_id']], ['club_members', ['user_id']], ['reports', ['user_id', 'target_id']], ['duels', ['a', 'b']], ['clubs', ['owner']]]) {
+  for (const [table, cols] of [['ratings', ['user_id']], ['friends', ['user_id', 'friend_id']], ['blocks', ['user_id', 'target_id']], ['club_members', ['user_id']], ['reports', ['user_id', 'target_id']], ['duels', ['a', 'b']], ['clubs', ['owner']], ['weeks', ['user_id']], ['rivals', ['user_id', 'other_id']]]) {
     for (const c of cols) {
       run(`UPDATE OR IGNORE ${table} SET ${c} = ? WHERE ${c} = ?`, to, from);
       if (!['clubs', 'duels'].includes(table)) run(`DELETE FROM ${table} WHERE ${c} = ?`, from);
     }
   }
+  run('UPDATE history SET user_id = ? WHERE user_id = ?', to, from);
+  run('UPDATE profiles SET ref = ? WHERE ref = ?', to, from);
+  run('UPDATE profiles SET ref = 0 WHERE ref = user_id');
+  run('DELETE FROM rivals WHERE user_id = other_id');
   run('DELETE FROM friends WHERE user_id = friend_id');
   run('DELETE FROM blocks WHERE user_id = target_id');
   run('UPDATE clubs SET members = (SELECT count(*) FROM club_members WHERE club = clubs.id)');

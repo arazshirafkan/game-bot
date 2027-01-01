@@ -135,9 +135,66 @@ export const fusionRuns = table('fusion_runs', {
   status: text('status').notNull().default('play'), /* play, done */
   score: integer('score').notNull().default(0),
   chat: text('chat'),
+  day: integer('day').notNull().default(0), /* the challenge of that day (days since 1970); 0: an ordinary game */
   createdAt: integer('created_at').notNull().default(0),
 }, (t) => ({
   byCreated: index('idx_fusion_created').on(t.status, t.createdAt),
+  byDay: index('idx_fusion_day').on(t.day, t.score),
+}));
+
+/* Finished games, one row per player (lib/rooms.js, lib/social.js): the list of the last games. */
+export const history = table('history', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  userId: integer('user_id').notNull(),
+  game: text('game').notNull(),
+  res: integer('res').notNull(), /* 1 won, 0 lost, 2 a draw */
+  others: text('others').notNull().default('[]'), /* [{ name, code, bot }] */
+  seat: integer('seat').notNull().default(0),
+  tape: integer('tape').notNull().default(0), /* tapes.id, if the game was recorded */
+  at: integer('at').notNull().default(0),
+}, (t) => ({
+  byUser: index('idx_history_user').on(t.userId, t.id),
+  byAt: index('idx_history_at').on(t.at),
+}));
+
+/* Recorded games: the first state and every move, { first, acts: [[seat, action, seed?]] }. */
+export const tapes = table('tapes', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  game: text('game').notNull(),
+  seats: text('seats').notNull(), /* [{ name, code, look, bot }] */
+  result: text('result').notNull(),
+  tape: text('tape').notNull(),
+  at: integer('at').notNull().default(0),
+}, (t) => ({
+  byAt: index('idx_tapes_at').on(t.at),
+}));
+
+/* How often a player won, lost and drew against another one (a row in each direction). */
+export const rivals = table('rivals', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  userId: integer('user_id').notNull(),
+  otherId: integer('other_id').notNull(),
+  wins: integer('wins').notNull().default(0),
+  losses: integer('losses').notNull().default(0),
+  draws: integer('draws').notNull().default(0),
+}, (t) => ({
+  byPair: uniqueIndex('uq_rivals').on(t.userId, t.otherId),
+  byOther: index('idx_rivals_other').on(t.otherId),
+}));
+
+/* The league: a player's points of a week, in a pack of players of the same tier. Settled when the player comes back. */
+export const weeks = table('weeks', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  userId: integer('user_id').notNull(),
+  week: integer('week').notNull(), /* weeks since 1970, from Monday (UTC) */
+  tier: integer('tier').notNull().default(0),
+  pack: integer('pack').notNull().default(0),
+  pts: integer('pts').notNull().default(0),
+  done: integer('done').notNull().default(0), /* 1: settled */
+  at: integer('at').notNull().default(0),
+}, (t) => ({
+  byUser: uniqueIndex('uq_weeks').on(t.userId, t.week),
+  byPack: index('idx_weeks_pack').on(t.week, t.tier, t.pack, t.pts),
 }));
 
 /* What a player shows of themself and has earned (lib/social.js). Made when it is first needed. */
@@ -160,6 +217,9 @@ export const profiles = table('profiles', {
   room: text('room'), /* the room they opened last, as a start payload */
   showOnline: integer('show_online').notNull().default(1),
   mutedUntil: integer('muted_until').notNull().default(0), /* may not write in public chats until then */
+  calls: integer('calls').notNull().default(1), /* 1: the bot says when it is their turn in a slow game */
+  ref: integer('ref').notNull().default(0), /* who invited them to the bot */
+  refPaid: integer('ref_paid').notNull().default(0), /* 1: both have got their coins for it */
   createdAt: integer('created_at').notNull().default(0),
 });
 

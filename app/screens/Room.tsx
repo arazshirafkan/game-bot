@@ -10,8 +10,10 @@ import { Avatar, Button, GameArt, Icon, Overlay, Segmented, Spinner, TimerRing, 
 import { type ChatState, errorText, myTurn, type RoomView, useRoom } from '../useRoom';
 import { useVoice, type VoiceState } from '../voice';
 import { Coins, inbox, loadInbox, loadMine, mine as myPage, openPlayer, PersonRow, social } from '../social';
-import { ChatBar, ChatBubble, ChatPanel } from './Chat';
-import { onOff, prefs, savePrefs, sizesOf } from './Setup';
+import { ChatBar, ChatBubble, ChatPanel, isWave } from './Chat';
+import { PACE_GAMES } from '../../tgcloud/lib/config.js';
+import { play as sound } from '../sound';
+import { onOff, paces, prefs, savePrefs, sizesOf } from './Setup';
 
 export type BoardProps = { room: RoomView; busy: boolean; move: (a: Record<string, unknown>) => Promise<boolean>; voice?: VoiceState | null; leave?: () => void; invite?: () => void };
 
@@ -80,7 +82,7 @@ function turnText(room: RoomView, mine: boolean): string {
   return mine ? t('turn_you') : t('turn_other', { name });
 }
 
-function useBoard(game: string) {
+export function useBoard(game: string) {
   const [Board, setBoard] = useState<ComponentType<BoardProps> | null>(null);
   useEffect(() => {
     BOARDS[game]().then((m) => setBoard(() => m.default));
@@ -312,9 +314,14 @@ function Lobby({ room, act, busy }: { room: RoomView; act: (i: Record<string, un
             {room.creator && room.you >= 0 ? <Segmented value={many} options={sizes.map((v) => ({ value: v, label: n(v) }))} onChange={(v) => act({ action: 'opts', size: v })} /> : <b>{n(many)}</b>}
           </div>
         )}
-        <div class="choice" data-c="voice"><span><Icon name={room.opts.voice ? 'mic' : 'micoff'} size={18} />{t('setup_voice')}</span>
+        {PACE_GAMES.includes(room.game) && (
+          <div class="choice wide" data-c="pace"><span><Icon name="clock" size={18} />{t('pace')}</span>
+            {room.creator && room.you >= 0 ? <Segmented value={room.opts.pace || 'normal'} options={paces()} onChange={(v) => act({ action: 'opts', pace: v })} /> : <b>{t(`pace_${room.opts.pace || 'normal'}`)}</b>}
+          </div>
+        )}
+        {room.opts.pace === 'slow' ? <p class="hint">{t('pace_slow_note')}</p> : <div class="choice" data-c="voice"><span><Icon name={room.opts.voice ? 'mic' : 'micoff'} size={18} />{t('setup_voice')}</span>
           {room.creator && room.you >= 0 && people < 2 ? <Segmented value={room.opts.voice ? 1 : 0} options={onOff()} onChange={(v) => act({ action: 'opts', voice: !!v })} /> : <b>{t(room.opts.voice ? 'setup_on' : 'setup_off')}</b>}
-        </div>
+        </div>}
       </div>
 
       <div class="stack lobby-actions">
@@ -408,12 +415,12 @@ function Help({ game, onClose }: { game: string; onClose: () => void }) {
 }
 
 function Result({ room, act, busy, chat, onChat, voice }: { voice: VoiceState | null; room: RoomView; act: (i: Record<string, unknown>) => Promise<boolean>; busy: boolean; chat: ChatState; onChat: (() => void) | null }) {
-  const { back, swap } = useApp();
+  const { back, swap, go } = useApp();
   const [looking, setLooking] = useState(false);
   const next = async () => {
     setLooking(true);
     try {
-      const r = await call('createRoom', { game: room.game, size: room.slots.length, voice: !!room.opts.voice, match: true, ranked: !!room.opts.ranked });
+      const r = await call('createRoom', { game: room.game, size: room.slots.length, voice: !!room.opts.voice, pace: room.opts.pace, match: true, ranked: !!room.opts.ranked });
       swap({ name: 'room', game: room.game, room: r.id });
     } catch (e) {
       toast(errorText(e), 'bad');
@@ -426,6 +433,7 @@ function Result({ room, act, busy, chat, onChat, voice }: { voice: VoiceState | 
   const won = mine && res.winners.includes(room.you);
   useEffect(() => {
     if (!mine) return;
+    sound(won || res.draw ? 'win' : 'lose');
     if (won) haptic.success();
     else if (!res.draw) haptic.warning();
   }, [room.ver]);
@@ -449,7 +457,8 @@ function Result({ room, act, busy, chat, onChat, voice }: { voice: VoiceState | 
       {room.game === 'dots' && <p class="hint">🔵 {t('score_line', { a: room.state.count[0], b: room.state.count[1] })} 🔴</p>}
       {room.game === 'mancala' && <p class="hint">🌱 {t('score_line', { a: room.state.pits[6], b: room.state.pits[13] })}</p>}
       {room.game === 'mines' && <p class="hint">🔵 {t('score_line', { a: room.state.count[0], b: room.state.count[1] })} 🔴</p>}
-      {room.game === 'checkers' && res.draw && <p class="hint">{t('checkers_quiet')}</p>}
+      {res.agreed && <p class="hint">{t('result_agreed')}</p>}
+      {room.game === 'checkers' && res.draw && !res.agreed && <p class="hint">{t('checkers_quiet')}</p>}
       {['checkers', 'four', 'sea'].includes(room.game) && room.state.round > 1 && <p class="hint">{t('score_line', { a: room.state.score[0], b: room.state.score[1] })}</p>}
       {room.game === 'rps' && <p class="hint">{t('score_line', { a: room.state.score[0], b: room.state.score[1] })}</p>}
       {room.game === 'chess' && room.state.result && <p class="hint">{t(`chess_${room.state.result}`)}</p>}
@@ -472,6 +481,7 @@ function Result({ room, act, busy, chat, onChat, voice }: { voice: VoiceState | 
             {room.rematch.votes ? t('rematch_votes', { n: room.rematch.votes, m: room.rematch.needed }) : t('rematch')}
           </Button>
         )}
+        {mine && room.tape > 0 && <Button kind="secondary" block onClick={() => go({ name: 'tape', id: room.tape })}><Icon name="replay" size={18} />{t('tape_watch')}</Button>}
         {onChat && <Button kind="secondary" block onClick={onChat}><Icon name="chat" size={18} />{t('chat')}{chat.unread > 0 && <i class="badge">{n(chat.unread)}</i>}</Button>}
         <Button kind="ghost" block onClick={back}>{t('back_home')}</Button>
         {voice && <VoiceBar room={room} voice={voice} />}
@@ -480,15 +490,57 @@ function Result({ room, act, busy, chat, onChat, voice }: { voice: VoiceState | 
   );
 }
 
-export function Room({ game, roomId }: { game: string; roomId: string }) {
+/* The other one offers a draw or wants a move back: yes or no. What became of my own question is said in a toast. */
+function Asked({ room, act, busy }: { room: RoomView; act: (i: Record<string, unknown>) => Promise<boolean>; busy: boolean }) {
+  const heard = useRef<number>(room.said?.n || 0);
+  useEffect(() => {
+    const s = room.said;
+    if (!s || s.n <= heard.current) return;
+    heard.current = s.n;
+    if (s.yes && s.what === 'back') toast(t('ask_backed'));
+    else if (!s.yes && s.mine) toast(t('ask_refused'));
+  }, [room.said?.n]);
+  if (!room.ask) return null;
+  if (room.ask.mine) return <div class="asked mine"><span>{t('ask_sent')}</span></div>;
+  return (
+    <div class="asked card" role="alertdialog">
+      <b>{t(`ask_${room.ask.what}_q`)}</b>
+      <div class="row two"><Button small disabled={busy} onClick={() => act({ action: 'answer', yes: true })}>{t('ask_yes')}</Button><Button small kind="secondary" disabled={busy} onClick={() => act({ action: 'answer', yes: false })}>{t('ask_no')}</Button></div>
+    </div>
+  );
+}
+
+const WAVES = ['👍', '👏', '😂', '😮', '😢', '😡', '🔥', '❤️'];
+/* Single emoji fly over the board for a moment: mine and the others'. */
+function Waves({ chat, room }: { chat: ChatState; room: RoomView }) {
+  const [list, setList] = useState<{ id: number; text: string; name: string; x: number }[]>([]);
+  const seen = useRef<number | null>(null);
+  useEffect(() => {
+    if (!chat.ready) return;
+    const last = chat.list.length ? chat.list[chat.list.length - 1].id : 0;
+    const from = seen.current;
+    seen.current = last;
+    if (from === null) return;
+    const fresh = chat.list.filter((m) => m.id > from && m.phrase < 0 && isWave(m.text)).map((m) => ({ id: m.id, text: m.text, name: m.me ? '' : seatName(room.seats[m.seat], t, n) || m.name, x: 18 + ((m.id * 37) % 60) }));
+    if (!fresh.length) return;
+    sound('react');
+    setList((l) => l.concat(fresh).slice(-6));
+    window.setTimeout(() => setList((l) => l.filter((w) => !fresh.some((f) => f.id === w.id))), 2600);
+  }, [chat.list, chat.ready]);
+  return <div class="waves" aria-hidden="true">{list.map((w) => <div key={w.id} style={{ insetInlineStart: `${w.x}%` }}><i>{w.text}</i>{w.name && <small class="ellipsis"><bdi>{w.name}</bdi></small>}</div>)}</div>;
+}
+
+export function Room({ game, roomId, watch = false }: { game: string; roomId: string; watch?: boolean }) {
   const { swap, back } = useApp();
-  const { room, fatal, busy, move, action, chat, talk, hear, signal } = useRoom(game, roomId, (id) => swap({ name: 'room', game, room: id }));
+  const { room, eyes, fatal, busy, move, action, chat, talk, hear, signal } = useRoom(game, roomId, (id) => swap({ name: 'room', game, room: id }));
   const voice = useVoice(room, talk, hear, signal);
   const [chatOn, setChatOn] = useState(prefs().chat);
   const switchChat = (on: boolean) => { setChatOn(on); savePrefs({ chat: on }); if (on) chat.read(); };
   const [chatting, setChatting] = useState(false);
   const [help, setHelp] = useState(false);
   const [giving, setGiving] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [waving, setWaving] = useState(false);
   const [inviting, setInviting] = useState(false);
   const table = myPage.use()?.look.table;
   useEffect(() => { if (!myPage.get()) loadMine(); }, []);
@@ -497,7 +549,7 @@ export function Room({ game, roomId }: { game: string; roomId: string }) {
   const turnRef = useRef(false);
   const mine = myTurn(room);
   useEffect(() => {
-    if (mine && !turnRef.current) haptic.medium();
+    if (mine && !turnRef.current) { haptic.medium(); sound('turn'); }
     turnRef.current = mine;
   }, [mine]);
 
@@ -506,6 +558,16 @@ export function Room({ game, roomId }: { game: string; roomId: string }) {
   const panels = (
     <>
       {chatOn && <ChatBubble chat={chat} open={chatting} />}
+      {chatOn && <Waves chat={chat} room={room} />}
+      {asking && room.status === 'playing' && (
+        <div class="overlay" onClick={() => setAsking(false)}>
+          <div class="sheet" role="dialog" onClick={(e) => e.stopPropagation()}><div class="stack">
+            <h2>{t('ask_menu')}</h2>
+            {(['draw', 'back'] as const).filter((w) => room.can?.[w]).map((w) => <Button key={w} kind="secondary" block onClick={async () => { setAsking(false); await action({ action: 'ask', what: w }); }}><Icon name={w === 'draw' ? 'hand' : 'undo'} size={18} />{t(`ask_${w}`)}</Button>)}
+            <Button kind="ghost" block onClick={() => setAsking(false)}>{t('close')}</Button>
+          </div></div>
+        </div>
+      )}
       {chatting && <ChatPanel chat={chat} canWrite={room.you >= 0} onClose={() => openChat(false)} />}
       {giving && room.status === 'playing' && <GiveUp room={room} onClose={() => setGiving(false)} onYes={async () => { setGiving(false); const two = room.seats.filter(Boolean).length === 2; if ((await action({ action: 'leave' })) && !two) back(); }} />}
       {help && <Help game={game} onClose={() => setHelp(false)} />}
@@ -515,10 +577,15 @@ export function Room({ game, roomId }: { game: string; roomId: string }) {
     <div class="room-bar">
       {has(`help_${game}`) && <button class="help-btn" aria-label={t('how_to_play')} onClick={() => { haptic.tap(); setHelp(true); }}>?</button>}
       {room.status === 'playing' && room.you >= 0 && game !== 'talk' && <button class="help-btn resign" aria-label={t('resign')} onClick={() => { haptic.tap(); setGiving(true); }}><Icon name="flag" size={17} /></button>}
+      {(room.can?.draw || room.can?.back) && <button class="help-btn ask" aria-label={t('ask_menu')} onClick={() => { haptic.tap(); setAsking(true); }}><Icon name={room.can.back ? 'undo' : 'hand'} size={17} /></button>}
+      {room.status === 'playing' && room.you >= 0 && chatOn && game !== 'talk' && <button class={`help-btn react${waving ? ' on' : ''}`} aria-label={t('react')} aria-expanded={waving} onClick={() => { haptic.tap(); setWaving(!waving); }}>😀</button>}
+      {room.you < 0 && room.status === 'playing' && <span class="chip watch"><Icon name="eye" size={14} />{t('watching')}</span>}
+      {eyes > 0 && room.you >= 0 && <span class="chip watch" title={t('watchers', { n: eyes })}><Icon name="eye" size={14} />{n(eyes)}</span>}
       {(room.you >= 0 || chat.list.length > 0) && <ChatBar chat={chat} on={chatOn} setOn={switchChat} onOpen={() => openChat(true)} />}
+      {waving && <div class="wave-row card">{WAVES.map((e) => <button key={e} onClick={() => { haptic.tap(); setWaving(false); chat.send({ text: e }); }}>{e}</button>)}</div>}
     </div>
   );
-  if (room.opts.match && room.you < 0) {
+  if (room.opts.match && room.you < 0 && !watch) {
     /* gone for too long while the others were waiting */
     if (room.status === 'waiting') return <div class="center-screen"><Spinner /></div>;
     return <div class="center-screen"><div class="stack"><div style={{ fontSize: '40px' }}>⌛</div><p>{t('match_lost')}</p><Button onClick={back}>{t('back_home')}</Button></div></div>;
@@ -534,7 +601,8 @@ export function Room({ game, roomId }: { game: string; roomId: string }) {
           {turnText(room, mine)}
         </div>
       )}
-      <Board room={room} busy={busy} move={move} voice={voice} leave={async () => { if (room.you < 0 || (await action({ action: 'leave' }))) back(); }} invite={() => setInviting(true)} />
+      <Asked room={room} act={action} busy={busy} />
+      <Board key={room.back} room={room} busy={busy} move={move} voice={voice} leave={async () => { if (room.you < 0 || (await action({ action: 'leave' }))) back(); }} invite={() => setInviting(true)} />
       {inviting && <InviteSheet game={game} roomId={roomId} onClose={() => setInviting(false)} />}
       {voice && <VoiceBar room={room} voice={voice} />}
       {bar}

@@ -1,7 +1,7 @@
 // What is chosen before a game: how many play, with or without voice, the chat open or closed; then look for
 // players (only people who chose the same number and the same voice meet), or open a room for friends.
 import { useState } from 'preact/hooks';
-import { GAME_SEATS, RANKED_GAMES } from '../../tgcloud/lib/config.js';
+import { GAME_SEATS, PACE_GAMES, RANKED_GAMES } from '../../tgcloud/lib/config.js';
 import { seatsText, useApp } from '../ctx';
 import { n, t } from '../i18n';
 import { call, haptic } from '../tg';
@@ -30,6 +30,7 @@ function firstSize(game: string) {
   return all.includes(last) ? last : Math.max(all[0], Math.min(4, all[all.length - 1]));
 }
 
+export const paces = () => ['normal', 'fast', 'calm', 'slow'].map((value) => ({ value, label: t(`pace_${value}`) }));
 export const onOff = () => [{ value: 0, label: t('setup_off') }, { value: 1, label: t('setup_on') }];
 
 export function Setup({ game, onClose }: { game: string; onClose: () => void }) {
@@ -37,13 +38,15 @@ export function Setup({ game, onClose }: { game: string; onClose: () => void }) 
   const [size, setSize] = useState(firstSize(game));
   const [voice, setVoice] = useState(prefs().voice);
   const [chat, setChat] = useState(prefs().chat);
+  const [pace, setPace] = useState('normal');
+  const slow = pace === 'slow';
   const [busy, setBusy] = useState(false);
   const sizes = sizesOf(game);
   async function play(match: boolean, ranked = false) {
     savePrefs({ voice, chat, size: { ...prefs().size, [game]: size } });
     setBusy(true);
     try {
-      const r = await call('createRoom', { game, size, voice, match, ranked });
+      const r = await call('createRoom', { game, size, voice: voice && !slow, match, ranked, ...(ranked ? {} : { pace }) });
       onClose();
       go({ name: 'room', game, room: r.id });
     } catch (e) {
@@ -63,13 +66,14 @@ export function Setup({ game, onClose }: { game: string; onClose: () => void }) 
         {sizes.length > 1 && (
           <div class="choice" data-c="size"><span><Icon name="users" size={18} />{t('setup_players')}</span><Segmented value={size} options={sizes.map((v) => ({ value: v, label: n(v) }))} onChange={setSize} /></div>
         )}
-        <div class="choice" data-c="voice"><span><Icon name="mic" size={18} />{t('setup_voice')}</span><Segmented value={voice ? 1 : 0} options={onOff()} onChange={(v) => setVoice(!!v)} /></div>
-        <p class="hint">{t(voice ? 'setup_voice_on' : 'setup_voice_off')}</p>
+        {PACE_GAMES.includes(game) && <div class="choice wide" data-c="pace"><span><Icon name="clock" size={18} />{t('pace')}</span><Segmented value={pace} options={paces()} onChange={setPace} /></div>}
+        {slow ? <p class="hint">{t('pace_slow_note')}</p> : <><div class="choice" data-c="voice"><span><Icon name="mic" size={18} />{t('setup_voice')}</span><Segmented value={voice ? 1 : 0} options={onOff()} onChange={(v) => setVoice(!!v)} /></div>
+        <p class="hint">{t(voice ? 'setup_voice_on' : 'setup_voice_off')}</p></>}
         <div class="choice" data-c="chat"><span><Icon name="chat" size={18} />{t('setup_chat')}</span><Segmented value={chat ? 1 : 0} options={onOff()} onChange={(v) => setChat(!!v)} /></div>
         <div class="stack">
-          <Button block disabled={busy} onClick={() => play(true)}><Icon name="search" size={18} />{t('setup_find')}</Button>
-          {RANKED_GAMES.includes(game) && <Button kind="secondary" block disabled={busy} onClick={() => play(true, true)} class="ranked"><Icon name="trophy" size={18} />{t('rank_find')}</Button>}
-          <Button kind="secondary" block disabled={busy} onClick={() => play(false)}><Icon name="users" size={18} />{t('setup_friends')}</Button>
+          {!slow && <Button block disabled={busy} onClick={() => play(true)}><Icon name="search" size={18} />{t('setup_find')}</Button>}
+          {RANKED_GAMES.includes(game) && !slow && <Button kind="secondary" block disabled={busy} onClick={() => play(true, true)} class="ranked"><Icon name="trophy" size={18} />{t('rank_find')}</Button>}
+          <Button kind={slow ? 'primary' : 'secondary'} block disabled={busy} onClick={() => play(false)}><Icon name="users" size={18} />{t('setup_friends')}</Button>
         </div>
       </div>
     </div>
