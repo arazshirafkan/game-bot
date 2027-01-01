@@ -28,6 +28,9 @@ const by = {
   },
   sweeper: (p, m) => p.click(`.field [data-i="${m % 1000}"]`, { delay: m >= 1000 && m < 2000 ? 500 : 0 }),
   async bubble(p, m) {
+    /* a flat shot flies from wall to wall for longer than the usual wait */
+    await p.waitForSelector('.bubbles .loaded');
+    await wait(450);
     const b = await p.locator('.bubbles').boundingBox();
     const u = b.width / 20;
     const a = (m * Math.PI) / 360;
