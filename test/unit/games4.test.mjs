@@ -14,11 +14,12 @@ import * as battle from '../../tgcloud/lib/games/tanks.js';
 import * as tricks from '../../tgcloud/lib/games/tricks.js';
 import { seeded } from '../../tgcloud/lib/games/util.js';
 import { GAME_SEATS, ROOM_GAMES } from '../../tgcloud/lib/config.js';
+import { PAIRS } from '../../tgcloud/lib/games/content.js';
 import { MODS } from '../../tgcloud/lib/rooms.js';
 
 const OLD = 16;
 /* games where others may act too (calling a bluff, writing an answer …) */
-const ANYTIME = ['bluff', 'bingo', 'trivia', 'draw', 'pairs', 'clash', 'stacks', 'bounce', 'march'];
+const ANYTIME = ['bluff', 'bac', 'bingo', 'trivia', 'draw', 'pairs', 'clash', 'stacks', 'bounce', 'march'];
 const NEW = ROOM_GAMES.slice(OLD);
 
 /* What no other player may see: per game, the strings that must not be in seat's view. */
@@ -37,6 +38,9 @@ for (const g of ['durak', 'president', 'sevens', 'predict', 'scat', 'hearts', 's
 SECRETS.baloot = (s, seat) => [].concat(...s.hands.filter((_, i) => i !== seat), s.rest).filter((c) => !JSON.stringify(s.log).includes(`"${c}"`) && c !== s.up && !JSON.stringify(s.shown).includes(`"${c}"`));
 SECRETS.quartet = (s) => (s.w ? [] : s.words.filter((w, k) => s.by[k] === null && !s.rows.some((r) => r.word === w)).map((text) => ({ text })));
 SECRETS.quips = (s, seat) => (s.phase === 'write' ? s.active.filter((i) => i !== seat && s.said[i]).map((i) => ({ text: JSON.stringify(s.said[i]) })).filter((x) => x.text !== JSON.stringify(s.said[seat])) : []);
+SECRETS.oddword = (s, seat) => (s.w ? [] : [{ text: '"pair"' }, { text: `"odd":${s.odd},` }, { text: JSON.stringify(PAIRS[s.pair].map((x) => x.words[seat === s.odd ? s.main : 1 - s.main])) }]);
+SECRETS.bac = (s, seat) => (s.phase === 'write' || s.phase === 'last' ? s.active.filter((i) => i !== seat && s.list[i].some((x) => x)).map((i) => ({ text: JSON.stringify(s.list[i]) })) : []);
+SECRETS.relay = (s) => (s.phase === 'show' || s.w ? [] : [{ text: '"of"' }]);
 for (const g of ['pairs', 'clash', 'stacks']) SECRETS[g] = () => [{ text: '"seed"' }];
 SECRETS.march = (s, seat) => [{ text: JSON.stringify(s.cards[1 - seat]) }].filter((x) => x.text !== JSON.stringify(s.cards[seat]));
 SECRETS.blackjack = (s) => [{ text: '"deck"' }].concat(s.phase === 'play' && !s.log.some((e) => JSON.stringify(e).includes(s.dealer[1])) ? [s.dealer[1]] : []);

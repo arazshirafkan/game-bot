@@ -43,4 +43,4 @@ export const GAME_ICONS = { ttt: '❌⭕', bg: '🎲', hokm: '🃏', codeword: '
   letters: '🔠', wordhunt: '🔎', estate: '🏙️', realm: '🚩', gems: '💎', polys: '🧩', go: '⚪', legion: '🏰',
   draw: '✏️', trivia: '🧠', bingo: '🔢', blanks: '💬', island: '🏝️', tiles: '🀄', bubble: '🫧', burst: '🟪', hop: '🏀', dungeon: '🏚️',
   wolf: '🐺', council: '🗡️', snakes: '🐍', mill: '⚪', walls: '🧱', tubes: '🧪', sweeper: '💣', pairs: '🀄', clash: '🫧', stacks: '🧱', bounce: '🌈', march: '🐗', quest: '🐉',
-  flick: '⚽', nine: '9️⃣', cut: '🎱', baloot: '☀️', quartet: '🔤', quips: '😄', talk: '🎙️' };
+  flick: '⚽', nine: '9️⃣', cut: '🎱', baloot: '☀️', quartet: '🔤', quips: '😄', five: '⚫', flood: '🌈', oddword: '🕵️', bac: '🔤', relay: '🖍️', talk: '🎙️' };

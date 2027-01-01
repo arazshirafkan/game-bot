@@ -5,6 +5,9 @@
  *
  * A line is { c: colour, w: width, p: points } with two characters a point on a grid of 64 by 64 (A–Z a–z 0–9
  * - _), so that a whole picture stays small. Bots draw a few pictures they know, line by line (tick).
+ *
+ * The relay (3 to 8): everybody writes something and passes it on; the next one draws it, the next says what they see,
+ * and so on. In the end all the chains are shown, and everybody gives a heart to what they liked best.
  */
 import { leaders, perSeat, rules, seatsOf } from './cards.js';
 import { DRAWN } from './content.js';
@@ -174,4 +177,108 @@ function guessed(s, seat) {
 function show(s) {
   s.phase = 'show';
   logEvent(s, { type: 'show', word: s.word, count: s.got.length });
+}
+
+/* ---------- the relay ---------- */
+
+export const SHEET_INK = 2600; /* characters of a picture: there are many of them in one game */
+export const SHEET_LINES = 60;
+export const SAYS_MAX = 40;
+const STEPS = 6;
+const lineOk = (l) => l && Number.isInteger(l.c) && COLOURS[l.c] && Number.isInteger(l.w) && WIDTHS[l.w] && typeof l.p === 'string' && l.p.length >= 2 && l.p.length % 2 === 0 && /^[A-Za-z0-9_-]+$/.test(l.p);
+/* Whose turn it is in chain `c` at step `k`, and the other way round. */
+const handOf = (s, c, k) => s.active[(c + k) % s.active.length];
+const chainOf = (s, seat, k = s.step) => (((s.active.indexOf(seat) - k) % s.active.length) + s.active.length) % s.active.length;
+const stepsOf = (s) => Math.min(STEPS, s.active.length);
+
+export const relay = rules({
+  SEATS: 8,
+  MIN_SEATS: 3,
+  BOT_FILL: 4,
+  TURN_SEC: 80,
+  LOOSE: true,
+  create(opts, rng = Math.random) {
+    const active = seatsOf(opts, 8, 3);
+    const s = { active, step: 0, phase: 'say', chains: active.map(() => []), now: perSeat(8, active, () => null), ideas: perSeat(8, active, () => randInt(DRAWN.length, rng)), hearts: perSeat(8, active, () => null), pts: perSeat(8, active, () => 0), turn: -1, w: null, log: [], seq: 0 };
+    logEvent(s, { type: 'step', step: 0 });
+    return s;
+  },
+  clock: (s) => `${s.step}${s.phase}`,
+  turnSec: (s) => ({ say: 45, draw: 80, show: 90 }[s.phase]),
+  waiting: (s) => (s.w ? [] : s.active.filter((i) => (s.phase === 'show' ? s.hearts : s.now)[i] === null)),
+  act(state, seat, a, rng = Math.random) {
+    if (state.w) return { error: 'GAME_OVER' };
+    if (!relay.waiting(state).includes(seat)) return { error: 'ALREADY_CHOSEN' };
+    const s = clone(state);
+    if (s.phase === 'show') {
+      if (a?.type !== 'heart' || !s.chains[a.c]?.[a.k] || s.chains[a.c][a.k].by === seat) return { error: 'BAD_ACTION' };
+      s.hearts[seat] = [a.c, a.k];
+      if (!relay.waiting(s).length) endRelay(s);
+      return { state: s };
+    }
+    if (s.phase === 'say') {
+      const text = a?.type === 'say' && typeof a.text === 'string' ? Array.from(a.text.replace(/\s+/g, ' ').trim()).slice(0, SAYS_MAX).join('') : '';
+      if (a?.type === 'say' && Number.isInteger(a.id) && DRAWN[a.id]) s.now[seat] = { id: a.id };
+      else if (text) s.now[seat] = { text };
+      else return { error: 'BAD_ACTION' };
+    } else if (a?.type === 'doodle' && Number.isInteger(a.i) && DOODLES[a.i]) s.now[seat] = { lines: DOODLES[a.i], of: a.i };
+    else {
+      if (a?.type !== 'draw' || !Array.isArray(a.lines) || !a.lines.length || a.lines.length > SHEET_LINES || !a.lines.every(lineOk)) return { error: 'BAD_ACTION' };
+      if (a.lines.reduce((n, l) => n + l.p.length, 0) > SHEET_INK) return { error: 'NO_MORE_INK' };
+      s.now[seat] = { lines: a.lines.map(({ c, w, p }) => ({ c, w, p })) };
+    }
+    if (!relay.waiting(s).length) passOn(s, rng);
+    return { state: s };
+  },
+  expire(state, rng = Math.random) {
+    if (state.w) return null;
+    const s = clone(state);
+    if (s.phase === 'show') { endRelay(s); return s; }
+    /* who is late: the computer puts something in, so that the chain goes on */
+    for (const i of relay.waiting(s)) { const a = relay.auto(s, i, rng); s.now[i] = a.type === 'doodle' ? { lines: DOODLES[a.i], of: a.i, late: 1 } : { id: a.id, late: 1 }; }
+    passOn(s, rng);
+    return s;
+  },
+  auto(s, seat, rng = Math.random) {
+    if (s.phase === 'show') {
+      const all = s.chains.flatMap((l, c) => l.map((x, k) => ({ c, k, by: x.by, lines: !!x.lines })).filter((x) => x.by !== seat));
+      const own = all.filter((x) => x.lines && s.chains[x.c][x.k].of === undefined);
+      const from = own.length ? own : all;
+      const { c, k } = from[randInt(from.length, rng)];
+      return { type: 'heart', c, k };
+    }
+    const before = s.step ? s.chains[chainOf(s, seat)][s.step - 1] : null;
+    if (s.phase === 'say') {
+      if (!before) return { type: 'say', id: randInt(DOODLES.length, rng) };
+      /* it knows its own kind of picture; anything else is a wild guess */
+      return { type: 'say', id: before.of !== undefined && rng() < 0.8 ? before.of : randInt(DRAWN.length, rng) };
+    }
+    const said = before.id !== undefined ? before.id : DRAWN.findIndex((_, i) => right(i, before.text));
+    return { type: 'doodle', i: said >= 0 && said < DOODLES.length ? said : randInt(DOODLES.length, rng) };
+  },
+  view(state, seat) {
+    const s = clone(state);
+    s.steps = stepsOf(state);
+    const open = state.phase === 'show' || !!state.w;
+    for (const l of s.chains) for (const x of l) delete x.of;
+    if (!open) {
+      s.before = state.step && state.active.includes(seat) ? { ...s.chains[chainOf(state, seat)][state.step - 1] } : null;
+      s.chains = [];
+      s.ideas = state.ideas.map((x, i) => (i === seat ? x : null));
+      s.now = state.now.map((x, i) => (x === null ? null : i === seat ? { ...x, of: undefined } : 1));
+    } else if (!state.w) s.hearts = state.hearts.map((x, i) => (x === null || i === seat ? x : 1));
+    return s;
+  },
+});
+function passOn(s) {
+  s.active.forEach((_, c) => { const by = handOf(s, c, s.step); s.chains[c].push({ ...s.now[by], by }); });
+  s.now = perSeat(8, s.active, () => null);
+  s.step += 1;
+  s.phase = s.step >= stepsOf(s) ? 'show' : s.step % 2 ? 'draw' : 'say';
+  logEvent(s, { type: 'step', step: s.step });
+}
+function endRelay(s) {
+  for (const h of s.hearts) if (h) s.pts[s.chains[h[0]][h[1]].by] += 1;
+  s.w = leaders(s.pts, s.active);
+  logEvent(s, { type: 'end' });
 }

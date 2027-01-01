@@ -1,5 +1,5 @@
 /*
- * Five games for a group. Pure; the texts are in content.js and only numbers of lines are kept here.
+ * Six games for a group. Pure; the texts are in content.js and only numbers of lines are kept here.
  *
  * Bingo (2 to 8): numbers are called one after another; tap them on your card. First to three lines wins.
  * Quiz (2 to 8): ten questions (flags, capitals, sizes, sums, rows of numbers, true or false), fifteen seconds
@@ -12,12 +12,16 @@
  *
  * Quick wits (3 to 8): four questions without a right answer. Everybody writes one, then all vote for another's without
  *   knowing whose it is. A vote is a point, the most votes of a round two more.
+ * Name, city, animal (2 to 8): three letters, one after another. Find a name, a city, a country, an animal, a food and a
+ *   thing that start with it; whoever has all six may stop the others. An answer nobody else has is 10 points, the same
+ *   one 5, the only one of its kind 15. An answer the computer doesn't know can be refused by most of the others.
  *
  * Bots in the games against the clock say { type: 'auto' } once; from then on tick() plays for them at the
  * moments they planned.
  */
 import { leaders, perSeat, rules, seatsOf } from './cards.js';
-import { ANSWERS, COUNTRIES, FACTS, PROMPTS, QUESTIONS } from './content.js';
+import { ANSWERS, COUNTRIES, FACTS, KINDS, known, PROMPTS, QUESTIONS } from './content.js';
+import { plain } from './draw.js';
 import { clone, logEvent, randInt, shuffle } from './util.js';
 
 const range = (n) => Array.from({ length: n }, (_, i) => i);
@@ -508,4 +512,150 @@ function countVotes(s) {
   for (const i of s.active) s.pts[i] += s.add[i];
   s.phase = 'show';
   logEvent(s, { type: 'votes', got });
+}
+
+/* ---------- name, city, animal ---------- */
+
+const LETTERS = 3; /* rounds */
+export const ENTRY_MAX = 24;
+const LAST = 5; /* seconds for the others once somebody stops */
+/* Does an answer start with the letter (the article may come first)? */
+export const startsWith = (text, letter) => { const p = plain(text); return p.length > 1 && (p[0] === letter || plain(`x${text}`)[1] === letter); };
+/* The letters that have a word the computer knows for every kind but one at most. */
+const books = {};
+function book(lang) {
+  if (!books[lang]) {
+    const l = KINDS.map((k) => known(lang, k).map((w) => ({ w, p: plain(w) })));
+    const all = [...new Set(l.flatMap((x) => x.map((y) => y.p[0])))];
+    books[lang] = { l, set: l.map((x) => new Set(x.map((y) => y.p))), letters: all.filter((c) => l.filter((x) => x.some((y) => y.p[0] === c)).length >= KINDS.length - 1).sort() };
+  }
+  return books[lang];
+}
+export const lettersOf = (lang) => book(lang).letters;
+const people = (s) => s.active.filter((i) => !s.auto[i]);
+const full = (l) => l.every((x) => x);
+
+export const bac = rules({
+  SEATS: 8,
+  MIN_SEATS: 2,
+  BOT_FILL: 4,
+  TURN_SEC: 90,
+  LOOSE: true,
+  LETTERS,
+  create(opts, rng = Math.random) {
+    const active = seatsOf(opts, 8, 2);
+    const lang = ['en', 'fr', 'ru', 'fa'].includes(opts.lang) ? opts.lang : 'en';
+    const s = { active, lang, letters: shuffle(lettersOf(lang), rng).slice(0, LETTERS), round: 0, auto: perSeat(8, active, () => 0), pts: perSeat(8, active, () => 0), turn: -1, w: null, log: [], seq: 0 };
+    newLetter(s, rng);
+    return s;
+  },
+  clock: (s) => `${s.round}${s.phase}`,
+  turnSec: (s) => ({ write: 90, last: LAST, check: 40, show: 9 }[s.phase]),
+  waiting(s) {
+    if (s.w || s.phase === 'show' || s.phase === 'last') return [];
+    return people(s).filter((i) => !s.ready[i]);
+  },
+  act(state, seat, a, rng = Math.random) {
+    if (state.w) return { error: 'GAME_OVER' };
+    const s = clone(state);
+    if (a?.type === 'auto') {
+      s.auto[seat] = 1;
+      if (s.phase === 'write') s.plan[seat] = 35 + rng() * 45;
+      if (s.phase === 'check' && !bac.waiting(s).length) scoreRound(s);
+      return { state: s };
+    }
+    if (a?.type === 'write' || a?.type === 'stop') {
+      if (s.phase !== 'write' && s.phase !== 'last') return { error: 'NOT_NOW' };
+      if (!Array.isArray(a.list) || a.list.length !== KINDS.length || a.list.some((x) => typeof x !== 'string')) return { error: 'BAD_ACTION' };
+      s.list[seat] = a.list.map((x) => Array.from(x.replace(/\s+/g, ' ').trim()).slice(0, ENTRY_MAX).join(''));
+      if (a.type === 'stop') {
+        if (s.phase !== 'write') return { error: 'NOT_NOW' };
+        if (!s.list[seat].every((x) => startsWith(x, s.letters[s.round]))) return { error: 'NOT_FULL' };
+        stop(s, seat);
+      }
+      return { state: s };
+    }
+    if (s.phase !== 'check') return { error: 'NOT_NOW' };
+    if (a?.type === 'ready') s.ready[seat] = 1;
+    else if (a?.type === 'no') {
+      if (a.seat === seat || !s.active.includes(a.seat) || !Number.isInteger(a.k) || s.state[a.seat]?.[a.k] !== 'ask') return { error: 'BAD_ACTION' };
+      const key = `${a.seat}-${a.k}`;
+      const l = s.no[key] || [];
+      s.no[key] = l.includes(seat) ? l.filter((x) => x !== seat) : l.concat([seat]);
+    } else return { error: 'BAD_ACTION' };
+    if (!bac.waiting(s).length) scoreRound(s);
+    return { state: s };
+  },
+  tick(state, sec, rng = Math.random) {
+    if (state.w || state.phase !== 'write') return null;
+    const due = state.active.filter((i) => state.auto[i] && state.plan[i] !== null && state.plan[i] <= sec);
+    if (!due.length) return null;
+    const s = clone(state);
+    for (const i of due) {
+      s.plan[i] = null;
+      s.list[i] = botList(s, rng);
+      if (s.phase === 'write' && full(s.list[i])) stop(s, i);
+    }
+    return s;
+  },
+  expire(state, rng = Math.random) {
+    if (state.w) return null;
+    const s = clone(state);
+    if (s.phase === 'write' || s.phase === 'last') toCheck(s, rng);
+    else if (s.phase === 'check') scoreRound(s);
+    else if (s.round + 1 >= LETTERS) s.w = leaders(s.pts, s.active);
+    else { s.round += 1; newLetter(s, rng); }
+    return s;
+  },
+  auto: () => ({ type: 'auto' }),
+  view(state, seat) {
+    const s = clone(state);
+    delete s.plan;
+    s.letter = state.letters[state.round];
+    delete s.letters;
+    /* while they write, only how many the others have */
+    if (state.phase === 'write' || state.phase === 'last') s.list = state.list.map((l, i) => (i === seat || !l ? l : l.filter((x) => x).length));
+    return s;
+  },
+});
+const botList = (s, rng) => book(s.lang).l.map((l) => { const can = l.filter((x) => x.p[0] === s.letters[s.round]); return can.length && rng() < 0.84 ? can[randInt(can.length, rng)].w : ''; });
+function newLetter(s, rng) {
+  s.phase = 'write';
+  s.list = perSeat(8, s.active, () => KINDS.map(() => ''));
+  s.ready = perSeat(8, s.active, () => 0);
+  s.plan = perSeat(8, s.active, (i) => (s.auto[i] ? 35 + rng() * 45 : null));
+  s.state = null;
+  s.add = null;
+  s.no = {};
+  logEvent(s, { type: 'letter', letter: s.letters[s.round] });
+  s.log = s.log.slice(-6);
+}
+function stop(s, seat) {
+  s.phase = 'last';
+  logEvent(s, { type: 'stop', seat });
+}
+/* 'bad': empty or another letter; 'sure': the computer knows it; 'ask': the others decide */
+function toCheck(s, rng) {
+  for (const i of s.active) if (s.auto[i] && !s.list[i].some((x) => x)) s.list[i] = botList(s, rng);
+  const sets = book(s.lang).set;
+  s.state = s.list.map((l) => l && l.map((x, k) => (!x || !startsWith(x, s.letters[s.round]) ? 'bad' : sets[k].has(plain(x)) ? 'sure' : 'ask')));
+  s.phase = 'check';
+  /* nothing to talk about: on to the points */
+  if (!s.state.some((l) => l && l.includes('ask')) || !people(s).length) scoreRound(s);
+}
+function scoreRound(s) {
+  for (const key of Object.keys(s.no)) {
+    const [i, k] = key.split('-').map(Number);
+    const others = people(s).filter((x) => x !== i).length;
+    if (s.state[i][k] === 'ask' && s.no[key].length * 2 > others) s.state[i][k] = 'no';
+  }
+  const good = (i, k) => s.state[i][k] === 'sure' || s.state[i][k] === 'ask';
+  s.add = perSeat(8, s.active, () => KINDS.map(() => 0));
+  KINDS.forEach((_, k) => {
+    const l = s.active.filter((i) => good(i, k));
+    for (const i of l) s.add[i][k] = l.length === 1 ? 15 : l.some((x) => x !== i && plain(s.list[x][k]) === plain(s.list[i][k])) ? 5 : 10;
+  });
+  for (const i of s.active) s.pts[i] += s.add[i].reduce((a, b) => a + b, 0);
+  s.phase = 'show';
+  logEvent(s, { type: 'points' });
 }

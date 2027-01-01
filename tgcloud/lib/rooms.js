@@ -68,13 +68,13 @@ import { bowling, golf } from './games/lanes.js';
 import { carrom, cut, flick, nine, pool, slide } from './games/pool.js';
 import { bounce, clash, march, pairs, quest, stacks } from './games/arcade.js';
 import { arena, tanks } from './games/tanks.js';
-import { go, mill, polys, walls } from './games/boards.js';
+import { five, flood, go, mill, polys, walls } from './games/boards.js';
 import { estate } from './games/estate.js';
 import { gems, legion, realm } from './games/war.js';
 import { letters, quartet, wordhunt } from './games/wordplay.js';
-import { draw } from './games/draw.js';
-import { bingo, blanks, island, quips, trivia } from './games/party.js';
-import { council, wolf } from './games/secret.js';
+import { draw, relay } from './games/draw.js';
+import { bac, bingo, blanks, island, quips, trivia } from './games/party.js';
+import { council, oddword, wolf } from './games/secret.js';
 import { ASKS_MAX, DRAW_OFFERS, GAME_SEATS, GRACE_SEC, HOKM_BOTS_AFTER_SEC, MATCH_GONE_SEC, MATCH_WAIT_SEC, MAX_TIMEOUTS, PACE_GAMES, PACES, POINTS, RANKED_GAMES, RESERVE_TTL, ROOM_IDLE_TTL, ROOM_KEEP_TTL, ROOM_WAIT_TTL, SLOW_IDLE_TTL, SLOW_SEC, SLOW_WAIT_TTL, TAKE_BACKS, TALK_GONE_SEC, TALK_KEEP_SEC, TAPE_MAX, TAPE_TTL, TAPED_GAMES } from './config.js';
 import { afterGame, keepGame } from './social.js';
 import { bumpCounter, nowSec, recordResult } from './store.js';
@@ -106,7 +106,7 @@ export const MODS = {
   pool, darts, bowling, golf, penalty, hoops, carrom, archery, tanks, arena, cups, skee, slide,
   letters, wordhunt, estate, realm, gems, polys, go, legion,
   draw, trivia, bingo, blanks, island, wolf, council,
-  snakes, mill, walls, talk,
+  snakes, mill, walls, five, flood, oddword, bac, relay, talk,
 };
 
 const ID_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';

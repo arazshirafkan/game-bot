@@ -1,13 +1,15 @@
-// The games of hidden roles: the wolf in the village, and the council with its plotters.
+// The games of hidden roles: the wolf in the village, the council with its plotters, and the odd word.
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { seatName } from '../ctx';
-import { n, t } from '../i18n';
+import { say as inLang } from '../../tgcloud/lib/games/content.js';
+import { CLUE_MAX } from '../../tgcloud/lib/games/secret.js';
+import { lang, n, t } from '../i18n';
 import type { BoardProps } from '../screens/Room';
 import { haptic } from '../tg';
-import { Button, TimerRing } from '../ui';
+import { Button, Icon, TimerRing } from '../ui';
 import type { RoomView } from '../useRoom';
-import { TablePlayers } from './common';
+import { COLORS, TablePlayers } from './common';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -137,7 +139,54 @@ function Council({ room, busy, move }: BoardProps) {
   );
 }
 
-const GAME: Record<string, (p: BoardProps) => any> = { wolf: Wolf, council: Council };
+/* ---------- the odd word ---------- */
+
+function OddWord({ room, busy, move }: BoardProps) {
+  const s = room.state;
+  const me = room.you;
+  const [text, setText] = useState('');
+  const [sel, setSel] = useState(-1);
+  const key = `${s.round}${s.phase}`;
+  useEffect(() => { setText(''); setSel(-1); haptic.soft(); }, [key]);
+  const mine = me >= 0 && room.status === 'playing' && !!room.open?.includes(me);
+  const read = (c: any) => (Array.isArray(c) ? inLang(c, lang()) : c);
+  const voted = (s.log as any[]).filter((e) => e.type === 'voted').slice(-1)[0];
+  const live = me >= 0 && !!s.alive[me];
+  return (
+    <div class="hf secret">
+      <div class="phase">
+        <b>{s.phase === 'say' ? '✍️' : '🗳️'} {t(s.phase === 'say' ? 'odd_say' : 'odd_vote')} {n(s.round)}/{n(3)}</b>
+        {room.status === 'playing' && <TimerRing key={key} left={room.left} total={room.turnSec} size={34} />}
+      </div>
+      {s.both ? <div class="role-card"><span>🕵️</span><div><b>{read(s.both[0])} / {read(s.both[1])}</b><small>{t('odd_was', { name: nameOf(room, s.odd) })}</small></div></div>
+        : s.words && <div class="role-card"><span>🔑</span><div><small>{t('odd_word')}</small><b class="odd-word">{read(s.words)}</b></div></div>}
+      {voted && !s.both && <p class="hint center">{voted.seat < 0 ? t('odd_tie') : t('odd_wrong', { name: nameOf(room, voted.seat) })}</p>}
+      <div class="odd-list">
+        {(s.active as number[]).map((x) => (
+          <button key={x} data-seat={x} class={`${s.alive[x] ? '' : 'gone'}${sel === x ? ' on' : ''}${s.odd === x ? ' odd' : ''}`} disabled={!mine || s.phase !== 'vote' || x === me || !s.alive[x]} onClick={() => { haptic.select(); setSel(sel === x ? -1 : x); }}>
+            <b class="ellipsis" style={{ color: COLORS[x] }}>{x === me ? t('lobby_you') : nameOf(room, x)}{s.picks[x] !== null && room.status === 'playing' ? ' ✓' : ''}{s.alive[x] ? '' : ' 🪦'}</b>
+            <span>{(s.clues[x] as any[]).map((c, i) => <i key={i} dir="auto">{read(c)}</i>)}{s.phase === 'say' && x === me && s.picks[me] ? <i dir="auto" class="wait">{read(s.picks[me])}</i> : null}</span>
+          </button>
+        ))}
+      </div>
+      {mine && s.phase === 'say' && (
+        <form class="guess" onSubmit={(e) => { e.preventDefault(); if (text.trim() && !busy) { haptic.medium(); move({ type: 'clue', text: text.trim() }); } }}>
+          <input value={text} maxLength={CLUE_MAX} dir="auto" enterkeyhint="send" autocomplete="off" placeholder={t('odd_ph')} aria-label={t('odd_ph')} onInput={(e) => setText((e.target as HTMLInputElement).value)} />
+          <button type="submit" disabled={busy || !text.trim()} aria-label={t('chat_send')}><Icon name="send" size={20} /></button>
+        </form>
+      )}
+      {mine && s.phase === 'vote' && (
+        <div class="acts row">
+          <Button kind="secondary" disabled={busy} onClick={() => move({ type: 'vote', seat: -1 })}>{t('wolf_spare')}</Button>
+          <Button disabled={busy || sel < 0} onClick={() => { haptic.medium(); move({ type: 'vote', seat: sel }); }}>{sel < 0 ? t('wolf_choose') : t('wolf_vote', { name: nameOf(room, sel) })}</Button>
+        </div>
+      )}
+      <p class="hint center">{room.status !== 'playing' ? '' : me >= 0 && !live ? t('wolf_you_out') : mine ? t(s.phase === 'say' ? 'odd_say_hint' : 'odd_vote_hint') : t('quips_wait')}</p>
+    </div>
+  );
+}
+
+const GAME: Record<string, (p: BoardProps) => any> = { wolf: Wolf, council: Council, oddword: OddWord };
 export default function Secret(p: BoardProps) {
   const Game = GAME[p.room.game];
   return <Game {...p} />;

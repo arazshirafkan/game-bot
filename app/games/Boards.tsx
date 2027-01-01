@@ -1,4 +1,4 @@
-// Go on nine lines, the corner pieces, nine men's morris, and walls and ways.
+// Go on nine lines, the corner pieces, nine men's morris, walls and ways, five in a row, and colour spill.
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import * as rules from '../../tgcloud/lib/games/boards.js';
 import { n, t } from '../i18n';
@@ -280,7 +280,79 @@ function Walls({ room, busy, move }: BoardProps) {
   );
 }
 
+/* ---------- five in a row ---------- */
+
+const LN = rules.LN;
+const GAP = 100 / (LN + 1);
+const lineAt = (c: number) => [((c % LN) + 1) * GAP, (Math.floor(c / LN) + 1) * GAP];
+
+function Five({ room, busy, move }: BoardProps) {
+  const s = room.state;
+  const [pick, setPick] = useState(-1);
+  const animating = useReplay(room, (e) => { if (e.type === 'put') { haptic.soft(); return e.seat === room.you ? 0 : 300; } return 0; });
+  useEffect(() => setPick(-1), [s.board]);
+  const mine = myTurn(room) && !animating;
+  const aim = (x: number, y: number) => {
+    const c = Math.round(y / GAP - 1) * LN + Math.round(x / GAP - 1);
+    if (x < GAP / 2 || y < GAP / 2 || x > 100 - GAP / 2 || y > 100 - GAP / 2 || s.board[c] !== '.') return;
+    if (c !== pick) haptic.select();
+    setPick(c);
+  };
+  const ends = s.line ? [lineAt(s.line[0]), lineAt(s.line[4])] : null;
+  const r = GAP * 0.45;
+  return (
+    <div class="hf">
+      <TablePlayers room={room} note={(x) => <>{x === s.black ? '⚫' : '⚪'} {t(x === s.black ? 'stone_black' : 'stone_white')}</>} />
+      <div class="cloth cloth-go">
+        <Scene w={100} h={100} onDown={mine ? aim : undefined} onMove={mine ? aim : undefined}>
+          <rect width="100" height="100" fill="#e6b968" />
+          {Array.from({ length: LN }, (_, i) => <path key={i} d={`M${GAP} ${(i + 1) * GAP}H${100 - GAP}M${(i + 1) * GAP} ${GAP}V${100 - GAP}`} stroke="#6b4417" stroke-width=".35" />)}
+          {[42, 48, 84, 120, 126].map((c) => <circle key={c} cx={lineAt(c)[0]} cy={lineAt(c)[1]} r=".8" fill="#6b4417" />)}
+          {Array.from(s.board as string).map((c, i) => {
+            if (c === '.') return null;
+            const [x, y] = lineAt(i);
+            const dark = Number(c) === s.black;
+            return <g key={i} class="stone"><circle cx={x + 0.3} cy={y + 0.5} r={r} fill="#000" opacity=".22" /><circle cx={x} cy={y} r={r} fill={dark ? '#1d1c22' : '#fbfaf5'} /><circle cx={x - 1} cy={y - 1.1} r="1" fill="#fff" opacity={dark ? 0.28 : 0.95} />{s.last === i && !ends && <circle cx={x} cy={y} r="1.1" fill={dark ? '#fff' : '#e23b4e'} />}</g>;
+          })}
+          {ends && <path d={`M${ends[0]}L${ends[1]}`} stroke="#ff3b57" stroke-width="1.6" stroke-linecap="round" class="five-line" />}
+          {pick >= 0 && <circle cx={lineAt(pick)[0]} cy={lineAt(pick)[1]} r={r} fill={room.you === s.black ? '#1d1c22' : '#fbfaf5'} opacity=".62" stroke="#7b5cff" stroke-width=".8" />}
+        </Scene>
+      </div>
+      <p class="hint center turn-line">{animating ? ' ' : mine ? t('five_hint') : turnLine(room)}</p>
+      {mine && <div class="acts"><Button disabled={busy || pick < 0} onClick={() => { haptic.medium(); move({ type: 'put', at: pick }); }}>{t('go_put')}</Button></div>}
+    </div>
+  );
+}
+
+/* ---------- colour spill ---------- */
+
+const SPILL = ['#ef4455', '#ffb627', '#39b764', '#3d8bfd', '#9b5de5', '#2b2d42'];
+const SIGN = ['♥', '★', '▲', '●', '◆', '■']; /* also told apart without colours */
+
+function Flood({ room, busy, move }: BoardProps) {
+  const s = room.state;
+  const me = Math.max(room.you, 0);
+  const [says, say] = useSays();
+  const animating = useReplay(room, (e) => { if (e.type === 'spill') { if (e.got) say(e.seat, `+${n(e.got)}`); haptic.soft(); return e.seat === room.you ? 250 : 650; } return 0; });
+  const mine = myTurn(room) && !animating;
+  const shut = rules.shutOut(s) as number[];
+  const size = s.tiles.length;
+  /* one's own corner is always at the bottom on the left */
+  const order = Array.from({ length: size }, (_, i) => (me === 1 ? size - 1 - i : i));
+  return (
+    <div class="hf">
+      <TablePlayers room={room} says={says} note={(x) => <><i class="dab" style={{ background: SPILL[shut[x]] }} /> {n(s.pts[x])}</>} />
+      <div class="spill" dir="ltr">{order.map((i) => <i key={i} class={`${s.owner[i] === me ? 'own' : s.owner[i] >= 0 ? 'his' : ''}${s.fresh.includes(i) ? ' fresh' : ''}`} style={{ background: SPILL[s.tiles[i]] }}>{SIGN[s.tiles[i]]}</i>)}</div>
+      <div class="spill-bar" dir="ltr"><i style={{ flex: s.pts[me], background: SPILL[shut[me]] }} /><i class="rest" style={{ flex: size - s.pts[0] - s.pts[1] }} /><i style={{ flex: s.pts[1 - me], background: SPILL[shut[1 - me]] }} /></div>
+      <p class="hint center turn-line">{animating ? ' ' : mine ? t('flood_hint') : turnLine(room)}</p>
+      {room.you >= 0 && room.status === 'playing' && (
+        <div class="dabs" dir="ltr">{SPILL.map((c, i) => <button key={c} data-c={i} aria-label={`${i + 1}`} disabled={!mine || busy || shut.includes(i)} style={{ background: c }} onClick={() => { haptic.medium(); move({ type: 'spill', c: i }); }}>{SIGN[i]}{mine && !shut.includes(i) && <small>+{n((rules.spilled(s, room.you, i) as number[]).length)}</small>}</button>)}</div>
+      )}
+    </div>
+  );
+}
+
 export default function Boards(p: BoardProps) {
-  const Game = { go: Go, mill: Mill, walls: Walls }[p.room.game as string] || Corners;
+  const Game = { go: Go, mill: Mill, walls: Walls, five: Five, flood: Flood }[p.room.game as string] || Corners;
   return <Game {...p} />;
 }

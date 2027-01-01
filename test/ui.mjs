@@ -876,9 +876,12 @@ await scenario('a voice room and a tournament through the UI', async () => {
   for (const p of [sam, ali]) await p.context().close();
 });
 
+/* another part of the tests may have changed Sam's language */
+const inEnglish = (user) => rawDatabase().prepare("UPDATE users SET lang = 'en' WHERE user_id = ?").run(user.id);
 const asUser = (user) => ({ initData: { user, auth_date: 1700000000 } });
 
 await scenario('a day per move, chosen before the game; it stands on the home screen; a move taken back, a reaction, a draw agreed on, and the game watched again', async () => {
+  inEnglish(users.sam);
   const sam = await open(users.sam);
   await sam.click('.cover:has-text("Chess")');
   await sam.click('.choice[data-c="pace"] button:has-text("A day")');
@@ -968,6 +971,7 @@ await scenario('every recorded kind of game can be watched again, step by step, 
     const all = Array.from({ length: mod.SEATS }, (_, i) => (seats.includes(i) ? { id: i ? -i : users.sam.id, name: names[i], bot: i > 0 } : null));
     await keepGame({ game, seats: all, hs: [0], result: { winners: [0], draw: false }, tape: { first, acts }, people: false }, Math.floor(Date.now() / 1000));
   }
+  inEnglish(users.sam);
   const sam = await open(users.sam);
   await sam.click('.tabbar button:nth-child(4)');
   await sam.waitForSelector('.history .list-item');
@@ -992,6 +996,7 @@ await scenario('the league, the groups\' table, the challenge of the day, the li
   await E.joinRoom({ room: r.id, game: 'ttt' }, asUser(users.nina));
   await E.roomAction({ room: r.id, action: 'leave' }, asUser(users.nina));
   await E.social({ do: 'clubNew', name: 'Night owls', icon: '🌙' }, asUser(users.sam));
+  inEnglish(users.sam);
   const sam = await open(users.sam);
   await sam.waitForSelector('.challenge');
   await sam.click('.challenge-text');

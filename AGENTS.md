@@ -164,7 +164,7 @@ The platform manages the bot's webhook for you, derived from your deployed
 ## This bot
 
 A game bot whose main surface is a **Mini App** (Preact + TypeScript + Vite in `app/`, built to
-`dist/`), in en / fr / ru / fa. 86 games: 77 for rooms of 2–8 players, each playable against bots
+`dist/`), in en / fr / ru / fa. 91 games: 82 for rooms of 2–8 players, each playable against bots
 (`ROOM_GAMES` in `lib/config.js`), and nine solo ones (Codeword, and `BEST_GAMES`, which are played from a
 seed and replayed by the server). Many are traditional; where a game is known under a brand, only the way it
 plays is alike: the name, characters, words and pictures are this project's own. Keep it so: never copy another
@@ -172,7 +172,7 @@ app's name, characters, texts or artwork. The covers in `app/art.js` and `app/ar
 
 - **At most 92 modules in `tgcloud/`** (a push with 104 was refused, 94 went through; `npm test` checks), and it
   is full: new rules go into a module that exists. Several games share one: `tricks.js` (spades, hearts, shelem, predict, baloot),
-  `shed.js` (also durak, president, sevens), `collect.js` (also scat), `poker.js` (also blackjack), `aim.js`, `lanes.js`, `war.js`, `party.js`, `duels.js` (tic-tac-toe, rock-paper-scissors, dots, four, mancala, each an object), `secret.js`, `wordplay.js` (letters, wordhunt, quartet), `pool.js` (pool, nine, cut, flick, carrom, slide), `arcade.js` (pairs, clash, stacks, bounce, march, quest), `boards.js` (also mill, walls),
+  `shed.js` (also durak, president, sevens), `collect.js` (also scat), `poker.js` (also blackjack), `aim.js`, `lanes.js`, `war.js`, `party.js`, `duels.js` (tic-tac-toe, rock-paper-scissors, dots, four, mancala, each an object), `secret.js`, `wordplay.js` (letters, wordhunt, quartet), `pool.js` (pool, nine, cut, flick, carrom, slide), `arcade.js` (pairs, clash, stacks, bounce, march, quest), `boards.js` (also mill, walls, five, flood), `draw.js` (also relay), `secret.js` (wolf, council, oddword), `party.js` (also bac),
   `ludo.js` (also snakes), `solitaire.js` (the solo games). `rules(g)` in `cards.js` fills in the defaults of a rule object.
 - **Shared pure modules** — `tgcloud/lib/games/*` (rules), `tgcloud/lib/i18n/*` (every string),
   `tgcloud/lib/config.js`, `tgcloud/lib/payload.js` — are imported by the endpoints *and* by `app/`.
@@ -206,6 +206,16 @@ app's name, characters, texts or artwork. The covers in `app/art.js` and `app/ar
   Coins come only from playing and buy only looks (`SHOP`); they can't be bought and change no game. Friends, blocks (no common
   rooms, no matches, messages hidden), reports (owner panel), groups, the public chat per language (`l`; one finished game first,
   no links), voice rooms (the "game" `talk`, `TALK_ROOM`, not in `GAMES`), knock-out tournaments (`opts.cup`, `meta.who`).
+- **Pace** (`opts.pace`, `PACES`; games in `CLOCKED` have none): fast, calm, or a day per move (`slow`: friends only, no voice,
+  long TTLs; `lib/play.js` sends "your turn", switched off by `profiles.calls`).
+- **Recordings**: for `TAPED_GAMES` (nothing hidden) every move goes through `play()` in `lib/rooms.js`, which keeps the first
+  state and `[seat, action, seed]`; table `tapes`, shown to its players (`do: 'tape'`), played again by `app/rules.ts` on the
+  ordinary board. **So `act` must be a pure function of state, action and rng**, and a rule change makes old tapes stop early.
+  Taking a move back (`TAKE_BACKS`, friends only) is the same `rewind`; draws on offer: `DRAW_OFFERS`.
+- **Watching**: `you: -1` in the view; only rooms of friends and of matched players (`do: 'live'`); hidden hands stay hidden.
+- **League** (table `weeks`, `LEAGUE`; settled when somebody asks), groups' table of the week, **challenge of the day**
+  (`fusion` with `day: true`: one try, the same seed for all), **invitations** (`i_<code>` payload, paid with the newcomer's
+  first finished game), `history` and `rivals` (who won how often). Each new per-user table is also merged in `server/accounts.mjs`.
 - **Ranked duels** (`opts.ranked`, `RANKED_GAMES`): two real people, no voice, never a stand-in; a rating per game and month
   (`ratings`), the same two count five times a day (`duels`); a season is settled when somebody asks after its end.
 - **Rooms** (`lib/rooms.js`): the server is the authority. Every write is a compare-and-set on
@@ -264,7 +274,7 @@ app's name, characters, texts or artwork. The covers in `app/art.js` and `app/ar
   simulations; server e2e on the sdk in `server/sdk/` + strict Bot API mock), `npm run
   test:ui` (the built Mini App in Chromium with several simulated accounts playing through the UI;
   screenshots in `test/output/`; four parts side by side, `ONLY=<regex>` runs a part), `npm run test:games` (the
-  68 newer games on their boards, one process per game; `GAME=a,b`, `LANES=n`), `npm run test:server` and `npm run test:site`
+  73 newer games on their boards, one process per game; `GAME=a,b`, `LANES=n`), `npm run test:server` and `npm run test:site`
   (the own server; see above).
 - **CLI**: behind an HTTPS proxy run it with `NODE_USE_ENV_PROXY=1`. It uses the nearest folder with
   `.tgcloud/`: make sure `game_bot/.tgcloud/` exists, or commands act on the repository root's bot.

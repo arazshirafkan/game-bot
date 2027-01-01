@@ -3,7 +3,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as arcade from '../../tgcloud/lib/games/arcade.js';
-import { quips } from '../../tgcloud/lib/games/party.js';
+import { five, flood, LN, shutOut, SP, spilled } from '../../tgcloud/lib/games/boards.js';
+import { KINDS, known, PAIRS } from '../../tgcloud/lib/games/content.js';
+import { relay, SHEET_INK } from '../../tgcloud/lib/games/draw.js';
+import { bac, lettersOf, quips, startsWith } from '../../tgcloud/lib/games/party.js';
+import { oddword } from '../../tgcloud/lib/games/secret.js';
 import * as table from '../../tgcloud/lib/games/pool.js';
 import { baloot, balootPips, projects } from '../../tgcloud/lib/games/tricks.js';
 import { seeded } from '../../tgcloud/lib/games/util.js';
@@ -190,4 +194,117 @@ test('the lists of config.js fit the rules: which games have a pace, and which a
     assert.equal(PACE_GAMES.includes(g), !runs, `${g} has a pace`);
     if (TAPED_GAMES.includes(g)) assert.ok(!runs, `${g} is recorded`);
   }
+});
+
+test('five in a row: five win in each direction, a taken point is refused, the bot closes an open four', () => {
+  for (const step of [1, LN, LN + 1, LN - 1]) {
+    let s = five.create({}, seeded(1));
+    const [a, b] = [s.turn, 1 - s.turn];
+    for (let k = 0; k < 5; k += 1) {
+      s = five.act(s, a, { type: 'put', at: 4 * LN + 6 + k * step }).state;
+      if (k < 4) { assert.equal(s.w, null); s = five.act(s, b, { type: 'put', at: 12 * LN + k * 2 }).state; }
+    }
+    assert.deepEqual(s.w, [a]);
+    assert.equal(s.line.length, 5);
+  }
+  let s = five.create({}, seeded(2));
+  const [a, b] = [s.turn, 1 - s.turn];
+  for (const [x, y] of [[80, 0], [81, 2], [82, 79]]) { s = five.act(s, a, { type: 'put', at: x }).state; s = five.act(s, b, { type: 'put', at: y }).state; }
+  assert.equal(five.act(s, a, { type: 'put', at: 80 }).error, 'ILLEGAL_MOVE');
+  s = five.act(s, a, { type: 'put', at: 83 }).state;
+  assert.equal(five.auto(s, b, seeded(3)).at, 84);
+  /* no line goes over the edge of the board */
+  s.board = '.'.repeat(LN * LN).split('').map((c, i) => (i >= 10 && i < 14 ? String(b) : c)).join('');
+  assert.deepEqual(five.act(s, b, { type: 'put', at: 14 }).state.w, null);
+});
+
+test('colour spill: the area grows by everything of that colour, taken colours are refused, more than half wins', () => {
+  for (let k = 0; k < 40; k += 1) {
+    const rng = seeded(k);
+    let s = flood.create({}, rng);
+    assert.notEqual(...shutOut(s));
+    for (let i = 0; !s.w; i += 1) {
+      assert.ok(i < 120);
+      assert.equal(flood.act(s, s.turn, { type: 'spill', c: shutOut(s)[i % 2] }).error, 'COLOUR_TAKEN');
+      const a = flood.auto(s, s.turn, rng);
+      const won = spilled(s, s.turn, a.c);
+      const next = flood.act(s, s.turn, a).state;
+      assert.equal(next.pts[s.turn], s.pts[s.turn] + won.length);
+      for (const x of [0, 1]) assert.equal(next.owner.filter((o) => o === x).length, next.pts[x]);
+      s = next;
+    }
+    assert.ok(Math.max(...s.pts) * 2 > SP.W * SP.H || s.idle || s.pts[0] === s.pts[1]);
+  }
+});
+
+test('the odd word: clues without the word, all shown together, who is voted out decides', () => {
+  for (const row of PAIRS) for (const x of row) { assert.equal(x.words.length, 2); assert.equal(x.clues.length, 8); assert.ok(x.clues.every((c) => c && c.length <= 30)); }
+  let s = oddword.create({ seats: [0, 1, 2, 3] }, seeded(4));
+  const own = oddword.view(s, 0).words;
+  assert.equal(own.length, 4);
+  for (const w of own) assert.equal(oddword.act(s, 0, { type: 'clue', text: `my ${w}!` }).error, 'SAYS_WORD');
+  s = oddword.act(s, 0, { type: 'clue', text: 'hmm' }).state;
+  assert.equal(JSON.stringify(oddword.view(s, 1)).includes('hmm'), false);
+  for (const i of [1, 2, 3]) s = oddword.act(s, i, oddword.auto(s, i, seeded(i)), seeded(1)).state;
+  assert.equal(s.phase, 'vote');
+  assert.deepEqual(oddword.view(s, 1).clues[0], ['hmm']);
+  let t = s;
+  for (const i of [0, 1, 2, 3]) t = oddword.act(t, i, { type: 'vote', seat: i === s.odd ? (i + 1) % 4 : s.odd }).state;
+  assert.deepEqual(t.w, [0, 1, 2, 3].filter((i) => i !== s.odd));
+  assert.equal(oddword.view(t, 0).both.length, 2);
+  /* two rounds of wrong votes leave two: the odd one has won */
+  for (let r = 0; r < 2; r += 1) {
+    const live = [0, 1, 2, 3].filter((i) => s.alive[i]);
+    const wrong = live.find((i) => i !== s.odd);
+    if (s.phase === 'say') for (const i of live) s = oddword.act(s, i, { type: 'clue', text: 'so' }).state;
+    for (const i of live) s = oddword.act(s, i, { type: 'vote', seat: i === wrong ? -1 : wrong }).state;
+  }
+  assert.deepEqual(s.w, [s.odd]);
+});
+
+test('name, city, animal: letters with enough words, points, refusing an answer', () => {
+  for (const lang of ['en', 'fr', 'ru', 'fa']) {
+    assert.ok(lettersOf(lang).length >= 15, lang);
+    for (const k of KINDS) for (const w of known(lang, k)) assert.ok(w && w.length > 1 && w.length <= 24, `${lang} ${k} ${w}`);
+  }
+  let s = bac.create({ seats: [0, 1, 2], lang: 'en' }, seeded(1));
+  s.letters[0] = 'b';
+  assert.ok(startsWith('The Bag', 'b') && !startsWith('ab', 'b') && startsWith('La Paz', 'l') && startsWith('La Paz', 'p'));
+  assert.equal(bac.act(s, 0, { type: 'stop', list: ['Ben', '', '', '', '', ''] }).error, 'NOT_FULL');
+  s = bac.act(s, 1, { type: 'write', list: ['ben', 'Blah', '', 'cat', '', ''] }).state;
+  s = bac.act(s, 2, { type: 'write', list: ['Brian', 'Boston', '', '', '', ''] }).state;
+  assert.equal(bac.view(s, 0).list[1], 3);
+  s = bac.act(s, 0, { type: 'stop', list: ['Ben', 'Boston', 'Brazil', 'bear', 'Bzz', 'bag'] }).state;
+  assert.equal(s.phase, 'last');
+  s = bac.expire(s, seeded(1));
+  assert.deepEqual([s.phase, s.state[1][1], s.state[1][3], s.state[0][4]], ['check', 'ask', 'bad', 'ask']);
+  assert.equal(bac.act(s, 1, { type: 'no', seat: 0, k: 0 }).error, 'BAD_ACTION', 'a known name can\'t be refused');
+  s = bac.act(s, 1, { type: 'no', seat: 0, k: 4 }).state; /* one of two: not enough */
+  for (const i of [0, 2]) s = bac.act(s, i, { type: 'no', seat: 1, k: 1 }).state;
+  for (const i of [0, 1, 2]) s = bac.act(s, i, { type: 'ready' }).state;
+  assert.equal(s.phase, 'show');
+  assert.deepEqual(s.add, [[5, 5, 15, 15, 15, 15], [5, 0, 0, 0, 0, 0], [10, 5, 0, 0, 0, 0], null, null, null, null, null]);
+});
+
+test('the drawing relay: each step goes to the next one, only the last step is seen, hearts decide', () => {
+  let s = relay.create({ seats: [0, 1, 2] }, seeded(1));
+  for (const i of [0, 1, 2]) s = relay.act(s, i, { type: 'say', text: `idea ${i}` }).state;
+  assert.equal(s.phase, 'draw');
+  assert.equal(relay.view(s, 1).before.text, 'idea 0');
+  assert.equal(relay.view(s, 0).before.text, 'idea 2');
+  assert.equal(JSON.stringify(relay.view(s, 1)).includes('idea 1'), false);
+  const long = Array.from({ length: 20 }, () => ({ c: 0, w: 1, p: 'AA'.repeat(SHEET_INK / 30) }));
+  assert.equal(relay.act(s, 0, { type: 'draw', lines: long }).error, 'NO_MORE_INK');
+  assert.equal(relay.act(s, 0, { type: 'draw', lines: [{ c: 0, w: 1, p: '<b>x' }] }).error, 'BAD_ACTION');
+  for (const i of [0, 1]) s = relay.act(s, i, { type: 'draw', lines: [{ c: i, w: 1, p: 'AABB' }] }).state;
+  s = relay.expire(s, seeded(2)); /* the third is late */
+  assert.equal(relay.view(s, 2).before.lines[0].c, 1);
+  for (const i of [0, 1, 2]) s = relay.act(s, i, { type: 'say', text: 'seen' }).state;
+  assert.equal(s.phase, 'show');
+  for (const c of s.chains) assert.equal(new Set(c.map((x) => x.by)).size, 3);
+  assert.equal(relay.act(s, 0, { type: 'heart', c: 0, k: 0 }).error, 'BAD_ACTION', 'not for oneself');
+  s = relay.act(s, 1, { type: 'heart', c: 0, k: 0 }).state;
+  s = relay.act(s, 2, { type: 'heart', c: 0, k: 0 }).state;
+  s = relay.act(s, 0, { type: 'heart', c: 1, k: 0 }).state;
+  assert.deepEqual(s.w, [0]);
 });

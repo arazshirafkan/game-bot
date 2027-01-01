@@ -1,12 +1,12 @@
-// Five games for a group: bingo, a quiz, fill the gap, quick wits, and the walk over the lost island.
+// Six games for a group: bingo, a quiz, fill the gap, quick wits, name-city-animal, and the walk over the lost island.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { ANSWERS, COUNTRIES, FACTS, PROMPTS, QUESTIONS, say as inLang } from '../../tgcloud/lib/games/content.js';
-import { WIT_MAX } from '../../tgcloud/lib/games/party.js';
+import { ANSWERS, COUNTRIES, FACTS, KINDS, PROMPTS, QUESTIONS, say as inLang } from '../../tgcloud/lib/games/content.js';
+import { ENTRY_MAX, startsWith, WIT_MAX } from '../../tgcloud/lib/games/party.js';
 import { lang, n, t } from '../i18n';
 import type { BoardProps } from '../screens/Room';
 import { haptic } from '../tg';
 import { Button, TimerRing } from '../ui';
-import { nameOf, TablePlayers, useSays } from './common';
+import { COLORS, nameOf, TablePlayers, useSays } from './common';
 import { Banner, useReplay } from './kit';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -263,7 +263,82 @@ function Quips({ room, busy, move }: BoardProps) {
   );
 }
 
-const GAME: Record<string, (p: BoardProps) => any> = { bingo: Bingo, trivia: Trivia, blanks: Blanks, island: Island, quips: Quips };
+/* ---------- name, city, animal ---------- */
+
+const KIND_ICON = ['🧑', '🏙️', '🌍', '🐾', '🍽️', '📦'];
+
+function Bac({ room, busy, move }: BoardProps) {
+  const s = room.state;
+  const me = room.you;
+  const key = `${s.round}${s.phase}`;
+  const writing = (s.phase === 'write' || s.phase === 'last') && me >= 0 && room.status === 'playing';
+  const [list, setList] = useState<string[]>(() => (writing ? s.list[me].slice() : KINDS.map(() => '')));
+  const now = useRef(list);
+  now.current = list;
+  const sent = useRef('');
+  const go = useRef(move);
+  go.current = move;
+  useEffect(() => { setList(KINDS.map(() => '')); sent.current = ''; }, [s.round]);
+  /* what stands there goes to the server now and then, and at once when somebody stops */
+  useEffect(() => {
+    if (!writing) return undefined;
+    const save = () => { const x = JSON.stringify(now.current); if (x === sent.current || !now.current.some((y) => y.trim())) return; sent.current = x; go.current({ type: 'write', list: now.current }); };
+    if (s.phase === 'last') { haptic.warning(); save(); }
+    const id = window.setInterval(save, s.phase === 'last' ? 900 : 4000);
+    return () => window.clearInterval(id);
+  }, [key, writing]);
+  useEffect(() => { if (s.phase === 'show') haptic.soft(); }, [key]);
+  const ready = list.every((x) => startsWith(x, s.letter));
+  const open = s.state && s.phase !== 'write' && s.phase !== 'last';
+  const voting = s.phase === 'check' && me >= 0 && room.status === 'playing' && !s.ready[me];
+  return (
+    <div class="hf">
+      <TablePlayers room={room} calm note={(x) => <>⭐ {n(s.pts[x])}{s.phase === 'show' && s.add ? <b class="plus"> +{n(s.add[x].reduce((a: number, b: number) => a + b, 0))}</b> : ''}{s.phase === 'check' && s.ready[x] ? ' ✓' : ''}</>} />
+      <div class="bac-head">
+        <small>{t('round_n', { n: s.round + 1 })}/{n(3)}</small>
+        <b class="bac-letter">{s.letter.toUpperCase()}</b>
+        {room.status === 'playing' && <TimerRing key={key} left={room.left} total={room.turnSec} size={40} />}
+      </div>
+      {writing && (
+        <form class="bac-form" onSubmit={(e) => e.preventDefault()}>
+          {KINDS.map((k: string, i: number) => (
+            <label key={k}><span>{KIND_ICON[i]} {t(`bac_${k}`)}</span>
+              <input data-k={k} value={list[i]} maxLength={ENTRY_MAX} dir="auto" autocomplete="off" enterkeyhint="next" class={!list[i] ? '' : startsWith(list[i], s.letter) ? 'good' : 'bad'} onInput={(e) => { const v = (e.target as HTMLInputElement).value; setList((l) => l.map((x, j) => (j === i ? v : x))); }} />
+            </label>
+          ))}
+          {s.phase === 'write' ? <Button block disabled={busy || !ready} onClick={() => { haptic.heavy(); move({ type: 'stop', list }); }}>✋ {t('bac_stop')}</Button> : <p class="hint center">{t('bac_last')}</p>}
+        </form>
+      )}
+      {open && (
+        <div class="bac-table">
+          {KINDS.map((k: string, i: number) => (
+            <section key={k}>
+              <h3>{KIND_ICON[i]} {t(`bac_${k}`)}</h3>
+              {(s.active as number[]).map((x) => {
+                const st = s.state[x][i];
+                const no = s.no[`${x}-${i}`] || [];
+                const mine = no.includes(me);
+                return (
+                  <div key={x} class={`bac-row ${st}`}>
+                    <small class="ellipsis" style={{ color: COLORS[x] }}>{nameOf(room, x)}</small>
+                    <bdi>{s.list[x][i] || '—'}</bdi>
+                    {s.phase === 'show' || s.w ? <b>{s.add && s.add[x][i] ? `+${n(s.add[x][i])}` : '✕'}</b>
+                      : st === 'ask' && x !== me && me >= 0 ? <button class={mine ? 'on' : ''} disabled={!voting || busy} aria-label={t('bac_no')} onClick={() => { haptic.tap(); move({ type: 'no', seat: x, k: i }); }}>👎{no.length ? ` ${n(no.length)}` : ''}</button>
+                        : <b>{st === 'sure' ? '✓' : st === 'bad' ? '✕' : `?${no.length ? ` 👎${n(no.length)}` : ''}`}</b>}
+                  </div>
+                );
+              })}
+            </section>
+          ))}
+        </div>
+      )}
+      {voting && <div class="acts"><Button disabled={busy} onClick={() => { haptic.medium(); move({ type: 'ready' }); }}>{t('bac_ready')}</Button></div>}
+      <p class="hint center">{writing && s.phase === 'write' ? t('bac_hint', { c: s.letter.toUpperCase() }) : voting ? t('bac_check') : s.phase === 'check' ? t('quips_wait') : ''}</p>
+    </div>
+  );
+}
+
+const GAME: Record<string, (p: BoardProps) => any> = { bingo: Bingo, trivia: Trivia, blanks: Blanks, island: Island, quips: Quips, bac: Bac };
 export default function Party(p: BoardProps) {
   const Game = GAME[p.room.game];
   return <Game {...p} />;

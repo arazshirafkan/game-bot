@@ -1,5 +1,5 @@
 /*
- * Two games of hidden roles. Pure.
+ * Three games of hidden roles. Pure.
  *
  * Wolf in the village (5 to 8): one wolf, two when eight play; a seer, a healer, villagers. At night
  *   everybody chooses somebody: the wolves whom to take, the seer whom to look at, the healer whom to guard,
@@ -8,8 +8,13 @@
  * Council (5 to 8): loyal members and plotters, who know each other. The leader proposes a team, all vote, and
  *   an accepted team works in secret: the loyal help, a plotter may spoil it. Three good works of five and the
  *   loyal win; three spoiled ones, or five teams refused in a row, and the plotters win.
+ * The odd word (4 to 8): everybody has the same secret word, one has another that is close to it, and nobody is told
+ *   who. Each writes a short clue, all clues appear together, then a vote. The others win when the odd one is voted
+ *   out; the odd one wins when two are left, or after three rounds.
  */
 import { perSeat, rules, seatsOf } from './cards.js';
+import { clueFits, PAIRS } from './content.js';
+import { plain } from './draw.js';
 import { clone, logEvent, randInt, shuffle } from './util.js';
 
 const pick = (list, rng) => list[randInt(list.length, rng)];
@@ -310,4 +315,116 @@ function count(s) {
   if (s.works.filter((w) => w.failed).length >= 3) { won(s, true); return; }
   if (s.works.filter((w) => !w.failed).length >= 3) { won(s, false); return; }
   lead(s);
+}
+
+/* ---------- the odd word ---------- */
+
+const ODD_ROUNDS = 3;
+export const CLUE_MAX = 30;
+const sideOf = (s, seat) => (seat === s.odd ? 1 - s.main : s.main);
+const wordsOf = (s, side) => PAIRS[s.pair].map((x) => x.words[side]);
+const clueText = (s, c) => (c.text === undefined ? PAIRS[s.pair].map((x) => x.clues[c.i]) : c.text);
+/* does a text give one of the words away, in any language? */
+const tells = (s, text, sides) => { const p = plain(text); return sides.some((side) => wordsOf(s, side).some((w) => p.includes(plain(w)))); };
+
+export const oddword = rules({
+  SEATS: 8,
+  MIN_SEATS: 4,
+  BOT_FILL: 5,
+  TURN_SEC: 60,
+  LOOSE: true,
+  create(opts, rng = Math.random) {
+    const active = seatsOf(opts, 8, 4);
+    const s = { active, pair: randInt(PAIRS.length, rng), main: randInt(2, rng), odd: pick(active, rng), alive: perSeat(8, active, () => 1), round: 1, phase: 'say', picks: perSeat(8, active, () => null), clues: perSeat(8, active, () => []), turn: -1, w: null, log: [], seq: 0 };
+    logEvent(s, { type: 'round', round: 1 });
+    return s;
+  },
+  clock: (s) => `${s.round}${s.phase}`,
+  turnSec: (s) => (s.phase === 'say' ? 60 : 50),
+  waiting: (s) => (s.w ? [] : living(s).filter((i) => s.picks[i] === null)),
+  act(state, seat, a, rng = Math.random) {
+    if (state.w) return { error: 'GAME_OVER' };
+    if (!state.alive[seat]) return { error: 'YOU_ARE_OUT' };
+    if (state.picks[seat] !== null) return { error: 'ALREADY_CHOSEN' };
+    const s = clone(state);
+    if (s.phase === 'say') {
+      if (a?.type !== 'clue') return { error: 'BAD_ACTION' };
+      const text = typeof a.text === 'string' ? a.text.replace(/\s+/g, ' ').trim() : '';
+      if (Number.isInteger(a.i) && clueFits(a.i, sideOf(s, seat)) && a.i >= 0 && a.i < 8) s.picks[seat] = { i: a.i };
+      else if (!text || text.length > CLUE_MAX || !plain(text)) return { error: 'BAD_ACTION' };
+      else if (tells(s, text, [sideOf(s, seat)])) return { error: 'SAYS_WORD' };
+      else s.picks[seat] = { text };
+    } else {
+      if (a?.type !== 'vote' || (a.seat !== -1 && (!Number.isInteger(a.seat) || !s.alive[a.seat] || a.seat === seat))) return { error: 'BAD_ACTION' };
+      s.picks[seat] = a.seat;
+    }
+    if (!oddword.waiting(s).length) oddNext(s, rng);
+    return { state: s };
+  },
+  expire(state) {
+    if (state.w) return null;
+    const s = clone(state);
+    oddNext(s);
+    return s;
+  },
+  auto(s, seat, rng = Math.random) {
+    const side = sideOf(s, seat);
+    if (s.phase === 'say') {
+      const used = s.clues.flatMap((l) => l || []).map((c) => c.i);
+      const mine = s.clues[seat].map((c) => c.i);
+      const free = [0, 1, 2, 3, 4, 5, 6, 7].filter((i) => clueFits(i, side) && !mine.includes(i));
+      /* mostly something careful that could fit other words too; only that, once the others' clues sound strange */
+      const strange = used.some((i) => i !== undefined && !clueFits(i, side));
+      const safe = free.filter((i) => i < 4);
+      const fresh = safe.filter((i) => !used.includes(i));
+      return { type: 'clue', i: pick(strange || rng() < 0.85 ? (fresh.length ? fresh : safe) : free, rng) };
+    }
+    /* who said something that doesn't fit the own word? */
+    const doubt = living(s).filter((i) => i !== seat).map((i) => ({ i, v: rng() * 2.4 + (s.clues[i] || []).reduce((n, c) => n + (c.i === undefined ? 0 : !clueFits(c.i, side) ? 1 : c.i > 3 ? -0.7 : 0), 0) + (s.clues[i].length < s.round ? 0.8 : 0) }));
+    return { type: 'vote', seat: doubt.reduce((a, b) => (b.v > a.v ? b : a)).i };
+  },
+  /* whoever is out is silent, and nobody says one of the words */
+  chatOk: (s, seat, text) => !!s.w || (!!s.alive[seat] && !tells(s, text || '', [0, 1])),
+  view(state, seat) {
+    const s = clone(state);
+    delete s.pair;
+    delete s.main;
+    const open = !!state.w;
+    s.clues = state.clues.map((l) => l && l.map((c) => clueText(state, c)));
+    s.words = state.active.includes(seat) ? wordsOf(state, sideOf(state, seat)) : null;
+    if (open) s.both = [wordsOf(state, state.main), wordsOf(state, 1 - state.main)];
+    else {
+      s.odd = -1;
+      s.picks = state.picks.map((p, i) => (p === null ? null : i !== seat ? -2 : state.phase === 'say' ? clueText(state, p) : p));
+    }
+    return s;
+  },
+});
+function oddNext(s) {
+  s.log = s.log.slice(-24);
+  const picks = s.picks;
+  s.picks = perSeat(8, s.active, () => null);
+  if (s.phase === 'say') {
+    for (const i of living(s)) if (picks[i] !== null) s.clues[i].push(picks[i]);
+    s.phase = 'vote';
+    logEvent(s, { type: 'clues', round: s.round });
+    return;
+  }
+  const votes = picks.map((p) => (p === null ? -1 : p));
+  const got = {};
+  for (const v of votes) if (v >= 0) got[v] = (got[v] || 0) + 1;
+  const top = Math.max(0, ...Object.values(got));
+  const best = Object.keys(got).filter((x) => got[x] === top).map(Number);
+  const out = best.length === 1 ? best[0] : -1;
+  if (out >= 0) s.alive[out] = 0;
+  logEvent(s, { type: 'voted', seat: out, votes, was: out === s.odd });
+  const end = out === s.odd ? 'others' : living(s).length <= 2 || s.round >= ODD_ROUNDS ? 'odd' : '';
+  if (end) {
+    s.w = end === 'odd' ? [s.odd] : s.active.filter((i) => i !== s.odd);
+    logEvent(s, { type: 'end', side: end });
+    return;
+  }
+  s.round += 1;
+  s.phase = 'say';
+  logEvent(s, { type: 'round', round: s.round });
 }

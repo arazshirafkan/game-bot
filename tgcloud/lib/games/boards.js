@@ -11,6 +11,9 @@
  * Nine men's morris (2): put nine men on the 24 points, then move along the lines. Three in a line take a man.
  * Walls and ways (2 to 4): be the first on the other side; a turn is a step or a wall, and a wall may never
  *   close the last way of anyone.
+ * Five in a row (2): a stone each in turn on 13 lines; the first line of five wins.
+ * Colour spill (2): every tile has one of six colours. A turn gives your own area a new colour, and the tiles of that
+ *   colour beside it join it; your own and the rival's colour can't be chosen. More tiles in the end win.
  */
 import { leaders, nextSeat, perSeat, rules, seatsOf } from './cards.js';
 import { clone, logEvent, randInt, shuffle } from './util.js';
@@ -549,6 +552,119 @@ export const walls = rules({
     }
     if (!steps.length) return { type: 'stay' };
     return { type: 'step', to: steps.map((to) => ({ to, v: d[to] + rng() * 0.5 })).reduce((a, b) => (b.v < a.v ? b : a)).to };
+  },
+  view: (s) => s,
+});
+
+/* ---------- five in a row ---------- */
+
+export const LN = 13;
+const FIVES = [];
+for (let y = 0; y < LN; y += 1) for (let x = 0; x < LN; x += 1) for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [-1, 1]]) if (x + dx * 4 >= 0 && x + dx * 4 < LN && y + dy * 4 < LN) FIVES.push([0, 1, 2, 3, 4].map((k) => (y + dy * k) * LN + x + dx * k));
+const FIVES_AT = Array.from({ length: LN * LN }, (_, i) => FIVES.filter((l) => l.includes(i)));
+/* what a stone is worth in a window of five that holds so many own stones already, or so many of the other's */
+const BUILD = [1, 14, 170, 2600, 1e7];
+const STOP = [1, 11, 130, 2100, 1e6];
+
+export const five = rules({
+  SEATS: 2,
+  TURN_SEC: 40,
+  LEAVER_BECOMES_BOT: false,
+  create(_opts, rng = Math.random) {
+    const s = { active: [0, 1], board: '.'.repeat(LN * LN), black: randInt(2, rng), last: -1, line: null, w: null, log: [], seq: 0 };
+    s.turn = s.black;
+    logEvent(s, { type: 'start', seat: s.turn });
+    return s;
+  },
+  act(state, seat, a) {
+    if (state.w) return { error: 'GAME_OVER' };
+    if (seat !== state.turn) return { error: 'NOT_YOUR_TURN' };
+    if (a?.type !== 'put' || !Number.isInteger(a.at) || state.board[a.at] !== '.') return { error: 'ILLEGAL_MOVE' };
+    const s = clone(state);
+    s.board = s.board.slice(0, a.at) + seat + s.board.slice(a.at + 1);
+    s.last = a.at;
+    logEvent(s, { type: 'put', seat, at: a.at });
+    s.line = FIVES_AT[a.at].find((l) => l.every((i) => s.board[i] === String(seat))) || null;
+    if (s.line) s.w = [seat];
+    else if (!s.board.includes('.')) s.w = [0, 1];
+    s.turn = s.w ? -1 : 1 - seat;
+    return { state: s };
+  },
+  auto(s, seat, rng = Math.random) {
+    const me = String(seat);
+    if (s.last < 0) return { type: 'put', at: 6 * LN + 6 };
+    let best = null;
+    for (let i = 0; i < LN * LN; i += 1) {
+      if (s.board[i] !== '.') continue;
+      let v = 0;
+      for (const l of FIVES_AT[i]) {
+        let own = 0;
+        let other = 0;
+        for (const c of l) if (s.board[c] === me) own += 1; else if (s.board[c] !== '.') other += 1;
+        if (!other) v += BUILD[own];
+        if (!own) v += STOP[other];
+      }
+      v *= 0.92 + rng() * 0.16;
+      if (!best || v > best.v) best = { v, at: i };
+    }
+    return { type: 'put', at: best.at };
+  },
+  view: (s) => s,
+});
+
+/* ---------- colour spill ---------- */
+
+export const SP = { W: 8, H: 7, COLOURS: 6 };
+const TILES = SP.W * SP.H;
+const SIDES = Array.from({ length: TILES }, (_, i) => [i % SP.W > 0 && i - 1, i % SP.W < SP.W - 1 && i + 1, i >= SP.W && i - SP.W, i < TILES - SP.W && i + SP.W].filter((x) => x !== false));
+const IDLE = 6; /* turns without a new tile: then the game is over */
+/* The tiles that `seat` wins with colour `c`. */
+export function spilled(s, seat, c) {
+  const own = s.owner.map((o, i) => (o === seat ? i : -1)).filter((i) => i >= 0);
+  const won = new Set();
+  for (let k = 0; k < own.length; k += 1) for (const x of SIDES[own[k]]) if (s.owner[x] < 0 && s.tiles[x] === c && !won.has(x)) { won.add(x); own.push(x); }
+  return [...won];
+}
+export const shutOut = (s) => [0, 1].map((x) => s.tiles[s.owner.indexOf(x)]);
+
+export const flood = rules({
+  SEATS: 2,
+  TURN_SEC: 30,
+  LEAVER_BECOMES_BOT: false,
+  create(_opts, rng = Math.random) {
+    const tiles = [];
+    /* no two neighbours alike, and the two corners differ */
+    for (let i = 0; i < TILES; i += 1) { do tiles[i] = randInt(SP.COLOURS, rng); while ((i % SP.W && tiles[i - 1] === tiles[i]) || (i >= SP.W && tiles[i - SP.W] === tiles[i]) || (i === TILES - SP.W && tiles[i] === tiles[SP.W - 1])); }
+    const s = { active: [0, 1], tiles, owner: Array(TILES).fill(-1), pts: [1, 1], turn: randInt(2, rng), idle: 0, fresh: [], w: null, log: [], seq: 0 };
+    s.owner[TILES - SP.W] = 0;
+    s.owner[SP.W - 1] = 1;
+    logEvent(s, { type: 'start', seat: s.turn });
+    return s;
+  },
+  act(state, seat, a) {
+    if (state.w) return { error: 'GAME_OVER' };
+    if (seat !== state.turn) return { error: 'NOT_YOUR_TURN' };
+    if (a?.type !== 'spill' || !Number.isInteger(a.c) || a.c < 0 || a.c >= SP.COLOURS) return { error: 'BAD_ACTION' };
+    if (shutOut(state).includes(a.c)) return { error: 'COLOUR_TAKEN' };
+    const s = clone(state);
+    s.fresh = spilled(s, seat, a.c);
+    for (const i of s.fresh) s.owner[i] = seat;
+    for (let i = 0; i < TILES; i += 1) if (s.owner[i] === seat) s.tiles[i] = a.c;
+    s.pts[seat] += s.fresh.length;
+    s.idle = s.fresh.length ? 0 : s.idle + 1;
+    logEvent(s, { type: 'spill', seat, c: a.c, got: s.fresh.length });
+    /* nobody can catch up with more than half */
+    if (s.pts[seat] * 2 > TILES || s.pts[0] + s.pts[1] === TILES || s.idle >= IDLE) s.w = leaders(s.pts, s.active);
+    s.turn = s.w ? -1 : 1 - seat;
+    return { state: s };
+  },
+  auto(s, seat, rng = Math.random) {
+    const free = [0, 1, 2, 3, 4, 5].filter((c) => !shutOut(s).includes(c));
+    const after = (t, x, c) => { const o = t.owner.slice(); const q = t.tiles.slice(); for (const i of spilled(t, x, c)) o[i] = x; o.forEach((k, i) => { if (k === x) q[i] = c; }); return { owner: o, tiles: q }; };
+    const gain = (t, x) => Math.max(0, ...[0, 1, 2, 3, 4, 5].filter((c) => !shutOut(t).includes(c)).map((c) => spilled(t, x, c).length));
+    /* what it wins now, what that opens up, and what is left for the other */
+    const worth = (c) => { const t = after(s, seat, c); return spilled(s, seat, c).length * 1.5 + gain(t, seat) * 0.6 - gain(t, 1 - seat) * 0.8 + rng(); };
+    return { type: 'spill', c: free.map((c) => ({ c, v: worth(c) })).reduce((p, q) => (q.v > p.v ? q : p)).c };
   },
   view: (s) => s,
 });

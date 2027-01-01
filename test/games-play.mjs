@@ -627,4 +627,78 @@ export const PLAY = {
       await c.shot(`1b-fight${k}`);
     }
   },
+  async five(c) {
+    for (let k = 0; k < 2; k += 1) {
+      const r = await myMove(c, '.scene.live');
+      if (!r) return;
+      const at = c.mod.auto(r.state, c.seat, Math.random).at;
+      await c.p.mouse.click(...(await spot(c, ((at % 13) + 1) / 14, (Math.floor(at / 13) + 1) / 14)));
+      await wait(200);
+      if (!k) await c.shot('1b-choose');
+      await made(c, 'put', () => c.p.click(primary));
+    }
+  },
+  async flood(c) {
+    for (let k = 0; k < 3; k += 1) {
+      const r = await myMove(c, '.dabs button:not([disabled])');
+      if (!r) return;
+      await made(c, 'spill', () => c.p.locator('.dabs button:not([disabled])').first().click());
+    }
+    await c.shot('1b-spilled');
+  },
+  async oddword(c) {
+    await c.p.fill('.guess input', 'well <i>hmm</i>');
+    await c.shot('1b-clue');
+    await made(c, 'clue', () => c.p.click('.guess button'));
+    await myMove(c, '.odd-list button:not([disabled])');
+    await c.p.locator('.odd-list button:not([disabled])').first().click();
+    await c.shot('1c-vote');
+    await made(c, 'vote', () => c.p.click(primary));
+    await wait(1200);
+    await c.shot('1d-after');
+  },
+  async bac(c) {
+    const { state } = await c.room();
+    const letter = state.letters[state.round];
+    for (const k of ['name', 'city', 'country', 'animal', 'food', 'thing']) await c.p.fill(`.bac-form input[data-k="${k}"]`, `${letter}${k === 'food' ? 'zq' : 'qz'}<b>`);
+    await c.shot('1b-filled');
+    await made(c, 'stop', () => c.p.click('.bac-form .btn'));
+    for (let i = 0; i < 40 && !(await c.p.locator('.bac-table').count()); i += 1) { c.later(1); await wait(250); }
+    await c.p.waitForSelector('.bac-table');
+    await c.shot('1c-check');
+    if ((await c.room()).state.phase === 'check') await made(c, 'ready', () => c.p.click(primary));
+    await wait(800);
+    await c.shot('1d-points');
+  },
+  async relay(c) {
+    await c.p.click('.btn:has-text("💡")');
+    await made(c, 'say', () => c.p.click('.wit .btn'));
+    await myMove(c, '.pad.live');
+    const b = await c.p.locator('.pad.live').boundingBox();
+    for (const [i, line] of [[[0.2, 0.3], [0.5, 0.1], [0.8, 0.3], [0.8, 0.8], [0.2, 0.8], [0.2, 0.3]], [[0.4, 0.8], [0.4, 0.5], [0.6, 0.5], [0.6, 0.8]]].entries()) {
+      await c.p.locator('.pens [data-c]').nth(i * 3 + 1).click();
+      await c.p.mouse.move(b.x + b.width * line[0][0], b.y + b.height * line[0][1]);
+      await c.p.mouse.down();
+      for (const [x, y] of line) await c.p.mouse.move(b.x + b.width * x, b.y + b.height * y, { steps: 6 });
+      await c.p.mouse.up();
+    }
+    await c.shot('1b-drawn');
+    await made(c, 'draw', () => c.p.click(primary));
+    await myMove(c, '.wit textarea');
+    await c.p.fill('.wit textarea', 'Something <b>round</b>');
+    await c.shot('1c-see');
+    await made(c, 'see', () => c.p.click('.wit .btn'));
+    await myMove(c, '.pad.live, .album');
+    if (await c.p.locator('.pad.live').count()) {
+      const q = await c.p.locator('.pad.live').boundingBox();
+      await c.p.mouse.move(q.x + 40, q.y + 40);
+      await c.p.mouse.down();
+      await c.p.mouse.move(q.x + 120, q.y + 130, { steps: 8 });
+      await c.p.mouse.up();
+      await made(c, 'draw again', () => c.p.click(primary));
+    }
+    await c.p.waitForSelector('.album');
+    await c.shot('1d-album');
+    await made(c, 'heart', () => c.p.locator('.heart:not([disabled])').first().click());
+  },
 };

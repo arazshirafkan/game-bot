@@ -3,7 +3,7 @@
 import type { ComponentType } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { seatName, useApp } from '../ctx';
-import { has, n, rtl, t } from '../i18n';
+import { has, lang, n, rtl, t } from '../i18n';
 import { payloadFor } from '../../tgcloud/lib/payload.js';
 import { call, canShare, copyText, haptic, logEvent, onSite, openLink, shareLink, shareMessage, siteLink, switchInline } from '../tg';
 import { Avatar, Button, GameArt, Icon, Overlay, Segmented, Spinner, TimerRing, toast } from '../ui';
@@ -49,12 +49,12 @@ const BOARDS: Record<string, Load> = {
   ...from(['tanks', 'arena'], () => import('../games/Battle')),
   ...from(['letters', 'wordhunt', 'quartet'], () => import('../games/Words')),
   snakes: () => import('../games/Snakes'),
-  ...from(['go', 'polys', 'mill', 'walls'], () => import('../games/Boards')),
+  ...from(['go', 'polys', 'mill', 'walls', 'five', 'flood'], () => import('../games/Boards')),
   ...from(['realm', 'legion', 'gems'], () => import('../games/War')),
   ...from(['estate'], () => import('../games/Estate')),
-  ...from(['draw'], () => import('../games/Draw')),
-  ...from(['bingo', 'trivia', 'blanks', 'island', 'quips'], () => import('../games/Party')),
-  ...from(['wolf', 'council'], () => import('../games/Secret')),
+  ...from(['draw', 'relay'], () => import('../games/Draw')),
+  ...from(['bingo', 'trivia', 'blanks', 'island', 'quips', 'bac'], () => import('../games/Party')),
+  ...from(['wolf', 'council', 'oddword'], () => import('../games/Secret')),
   ...from(['pairs', 'clash', 'stacks', 'bounce', 'march'], () => import('../games/Arcade')),
   quest: () => import('../games/Quest'),
   flick: () => import('../games/Flick'),
@@ -463,6 +463,7 @@ function Result({ room, act, busy, chat, onChat, voice }: { voice: VoiceState | 
       {room.game === 'rps' && <p class="hint">{t('score_line', { a: room.state.score[0], b: room.state.score[1] })}</p>}
       {room.game === 'chess' && room.state.result && <p class="hint">{t(`chess_${room.state.result}`)}</p>}
       {['wolf', 'council'].includes(room.game) && <p class="hint">{room.game === 'wolf' ? '🐺' : '🗡️'} {room.seats.map((s: any, i: number) => (room.state.roles?.[i] === 'wolf' || room.state.spies?.[i] === 1 ? seatName(s, t, n) : '')).filter(Boolean).join(t('comma'))}</p>}
+      {room.game === 'oddword' && room.state.both && <p class="hint">🕵️ {t('odd_was', { name: seatName(room.seats[room.state.odd], t, n) })}: {room.state.both.map((w: string[]) => w[Math.max(0, ['en', 'fr', 'ru', 'fa'].indexOf(lang()))]).join(' / ')}</p>}
       {room.state.pts && <Standings room={room} winners={res.winners} />}
       {['spades', 'shelem', 'baloot'].includes(room.game) && <p class="hint">{t('score_line', { a: room.state.score[Math.max(room.you, 0) % 2], b: room.state.score[1 - (Math.max(room.you, 0) % 2)] })}</p>}
       {mine && room.gain && (room.gain.coins > 0 || room.gain.rating !== undefined) && (
