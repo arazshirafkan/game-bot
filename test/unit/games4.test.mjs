@@ -7,7 +7,7 @@ import * as aim from '../../tgcloud/lib/games/aim.js';
 import * as collect from '../../tgcloud/lib/games/collect.js';
 import * as lanes from '../../tgcloud/lib/games/lanes.js';
 import { run } from '../../tgcloud/lib/games/physics.js';
-import { poker, rate } from '../../tgcloud/lib/games/poker.js';
+import { blackjack, count21, pays21, poker, rate } from '../../tgcloud/lib/games/poker.js';
 import * as table from '../../tgcloud/lib/games/pool.js';
 import * as shed from '../../tgcloud/lib/games/shed.js';
 import * as battle from '../../tgcloud/lib/games/tanks.js';
@@ -23,7 +23,7 @@ const NEW = ROOM_GAMES.slice(OLD);
 
 /* What no other player may see: per game, the strings that must not be in seat's view. */
 const cardsOf = (s, seat) => {
-  const open = JSON.stringify(s.log) + JSON.stringify([s.low, (s.passed || [])[seat]]) + JSON.stringify(s.board || '') + JSON.stringify(s.table || '');
+  const open = JSON.stringify(s.log) + JSON.stringify([s.low, s.up, (s.passed || [])[seat]]) + JSON.stringify(s.board || '') + JSON.stringify(s.table || '');
   const rest = [].concat(...(s.hands || []).filter((h, i) => h && i !== seat), s.next || [], Array.isArray(s.stock) ? s.stock : [], Array.isArray(s.pond) ? s.pond : [], Array.isArray(s.deck) ? s.deck : [], s.phase === 'floor' || !Array.isArray(s.floor) ? [] : s.floor);
   return rest.filter((c) => typeof c === 'string' && !open.includes(`"${c}"`) && !(s.hands[seat] || []).includes(c) && !(s.pile || []).includes(c));
 };
@@ -33,7 +33,8 @@ SECRETS.wolf = (s, seat) => (s.roles[seat] === 'wolf' || s.active.some((i) => s.
 SECRETS.blanks = (s, seat) => s.active.filter((i) => i !== seat).map((i) => ({ text: `[${s.hands[i].join()}]` }));
 SECRETS.trivia = (s) => (s.phase === 'ask' ? [{ text: '"right":' }].filter(() => !s.log.some((e) => e.right !== undefined)) : []);
 SECRETS.draw = (s, seat) => (s.phase === 'draw' && seat !== s.drawer && !s.got.includes(seat) ? [{ text: `"word":${s.word},` }] : []).concat(seat === s.drawer ? [] : [{ text: '"words"' }]);
-for (const g of ['hearts', 'spades', 'shelem', 'big2', 'bluff', 'maid', 'fish', 'gin', 'pasur', 'crib', 'truco', 'poker']) SECRETS[g] = cardsOf;
+for (const g of ['durak', 'president', 'sevens', 'predict', 'scat', 'hearts', 'spades', 'shelem', 'big2', 'bluff', 'maid', 'fish', 'gin', 'pasur', 'crib', 'truco', 'poker']) SECRETS[g] = cardsOf;
+SECRETS.blackjack = (s) => [{ text: '"deck"' }].concat(s.phase === 'play' && !s.log.some((e) => JSON.stringify(e).includes(s.dealer[1])) ? [s.dealer[1]] : []);
 
 function playOut(id, seats, seed, check) {
   const g = MODS[id];
@@ -223,6 +224,82 @@ test('poker: hand values, side pots, chips are never made or lost', () => {
   const r = poker.act(s, 2, { type: 'call' }).state;
   assert.deepEqual(r.chips.slice(0, 3), [300, 800, 400]);
   assert.deepEqual(poker.outcome(r).winners, [1]);
+});
+
+test('durak: beating, taking, adding, and who attacks next', () => {
+  const g = shed.durak;
+  assert.ok(shed.covers('S9', 'S8', 'H') && shed.covers('H6', 'S14', 'H') && !shed.covers('D14', 'S8', 'H') && !shed.covers('H6', 'H7', 'H'));
+  const base = { ...g.create({ seats: [0, 1, 2] }, seeded(1)), trump: 'H', deck: [], up: 'H6', table: [], done: [], safe: [], attacker: 0, defender: 1, most: 3, turn: 0, hands: [['S8', 'D8', 'S14'], ['S9', 'H7', 'C6'], ['C9', 'C12'], null] };
+  assert.equal(g.act(base, 0, { type: 'attack', cards: ['S8', 'S14'] }).error, 'NOT_A_PLAY');
+  assert.equal(g.act(base, 0, { type: 'pass' }).error, 'YOU_LEAD');
+  let s = g.act(base, 0, { type: 'attack', cards: ['S8'] }).state;
+  assert.equal(g.act(s, 1, { type: 'cover', card: 'C6' }).error, 'TOO_LOW');
+  const took = g.act(s, 1, { type: 'take' }).state;
+  assert.deepEqual([took.hands[1].length, took.attacker, took.defender], [4, 2, 0], 'whoever takes is skipped');
+  s = g.act(s, 1, { type: 'cover', card: 'S9' }).state;
+  assert.equal(s.turn, 0, 'the attacker may add an eight');
+  s = g.act(s, 0, { type: 'pass' }).state;
+  assert.equal(s.turn, 2, 'then the other one may add a nine');
+  s = g.act(s, 2, { type: 'pass' }).state;
+  assert.deepEqual([s.attacker, s.defender, s.table.length], [1, 2, 0]);
+  const last = g.act({ ...base, hands: [['S8'], ['C6', 'C7'], [], null], safe: [2], most: 2 }, 0, { type: 'attack', cards: ['S8'] }).state;
+  const end = g.act(last, 1, { type: 'take' }).state;
+  assert.deepEqual([end.loser, end.w], [1, [0, 2]]);
+});
+
+test('president: as many of a higher rank; the first gets the best two of the last', () => {
+  const g = shed.president;
+  const k = (x) => shed.sameRank(x.split(' '));
+  assert.ok(shed.outranks(k('S2 H2'), k('S14 H14')) && !shed.outranks(k('S2'), k('S3 H3')) && !shed.outranks(k('S9'), k('H9')) && !k('S9 S10'));
+  const s = { ...g.create({ seats: [0, 1, 2] }, seeded(1)), turn: 0, table: null, passed: [], done: [1], hands: [['S5'], [], ['C9'], null, null, null] };
+  const r = g.act(s, 0, { type: 'play', cards: ['S5'] }, seeded(9)).state;
+  assert.deepEqual([r.pts.slice(0, 3), r.hand, r.turn], [[1, 2, 0], 2, 1]);
+  assert.equal(r.hands.flat().filter(Boolean).length, 52);
+});
+
+test('sevens: from the seven outwards, and nobody passes who can play', () => {
+  const g = shed.sevens;
+  const s = g.create({ seats: [0, 1, 2] }, seeded(1));
+  assert.deepEqual(g.legal(s, s.turn), ['D7']);
+  const t = { ...s, turn: 0, rows: { S: [6, 8], H: null, C: null, D: [2, 13] }, hands: [['S5', 'S10', 'D14', 'H7'], ['C3'], ['S9', 'C7'], null, null, null] };
+  assert.deepEqual(g.legal(t, 0), ['S5', 'D14', 'H7'], 'the ace lies below the two');
+  const r = g.act(t, 0, { type: 'play', card: 'S5' }).state;
+  assert.deepEqual([r.turn, r.rows.S], [2, [5, 8]], 'the one who can\'t play is passed over');
+});
+
+test('twenty-one: counting, paying, the hidden card', () => {
+  assert.deepEqual(count21(['S14', 'H6']), { v: 17, soft: true });
+  assert.deepEqual(count21(['S14', 'H14', 'D13', 'C9']), { v: 21, soft: false });
+  const pay = (a, b) => pays21(a.split(' '), b.split(' '), 50);
+  assert.deepEqual([pay('S14 H13', 'D10 C9'), pay('S14 H13', 'D14 C12'), pay('S7 H7 D7', 'D14 C12'), pay('S10 H6 D10', 'D10 C6 H9'), pay('S10 H9', 'D10 C6 H9'), pay('S10 H9', 'D10 C9')], [75, 0, -50, -50, 50, 0]);
+  const s = blackjack.create({ seats: [0, 1] });
+  assert.equal(blackjack.act(s, 0, { type: 'bet', n: 55 }).error, 'BAD_BID');
+  assert.equal(blackjack.act(s, 0, { type: 'bet', n: 1010 }).error, 'BAD_BID');
+  const play = { ...s, phase: 'play', turn: 0, bets: [600, 10, null, null, null, null], hands: [['S5', 'S6'], ['H10', 'H9'], null, null, null, null], done: [false, true, null, null, null, null], dealer: ['C10', 'C8'], deck: ['D2', 'D10'] };
+  assert.deepEqual(blackjack.view(play, 0).dealer, ['C10']);
+  assert.equal(blackjack.act(play, 0, { type: 'double' }).error, 'CANT_DOUBLE');
+  const r = blackjack.act({ ...play, bets: [500, 10, null, null, null, null] }, 0, { type: 'double' }).state;
+  assert.deepEqual(r.pts.slice(0, 2), [2000, 1010]);
+});
+
+test('call your tricks: the calls never add up, only an exact call scores', () => {
+  const g = tricks.predict;
+  const s = { ...g.create({}, seeded(2)), turn: 3, bids: [1, 0, 1, null] };
+  assert.equal(g.act(s, 3, { type: 'bid', bid: 1 }).error, 'BAD_BID');
+  assert.ok(g.act(s, 3, { type: 'bid', bid: 2 }).state);
+  const t = { ...s, phase: 'play', trump: 'C', turn: 0, bids: [1, 0, 1, 0], tricks: [0, 0, 1, 1], trick: [], hands: [['C2'], ['S14'], ['S3'], ['S4']] };
+  let r = g.act(t, 0, { type: 'play', card: 'C2' }).state;
+  for (const [i, card] of [[1, 'S14'], [2, 'S3'], [3, 'S4']]) r = g.act(r, i, { type: 'play', card }).state;
+  assert.deepEqual(r.pts, [11, 10, 11, 0]);
+});
+
+test('thirty-one: one suit counts, the lowest loses a life, a low knocker two', () => {
+  const g = collect.scat;
+  assert.deepEqual([['S14', 'S13', 'S12'], ['S14', 'S5', 'H13'], ['S4', 'H4', 'D4']].map(collect.count31), [31, 16, 30.5]);
+  const s = { ...g.create({ seats: [0, 1, 2] }, seeded(1)), turn: 2, phase: 'discard', knock: 0, took: null, lives: [3, 3, 3, null, null, null], hands: [['S5', 'S6', 'H2'], ['S10', 'S9', 'H3'], ['D10', 'D9', 'H4', 'H5'], null, null, null] };
+  assert.deepEqual(g.act(s, 2, { type: 'discard', card: 'H4' }).state.lives.slice(0, 3), [1, 3, 3]);
+  const hit = { ...s, hands: [s.hands[0], s.hands[1], ['D14', 'D13', 'D12', 'H5'], null, null, null] };
+  assert.deepEqual(g.act(hit, 2, { type: 'discard', card: 'H5' }).state.lives.slice(0, 3), [2, 2, 3]);
 });
 
 /* ---------- on the table, on the lane, with the hand ---------- */

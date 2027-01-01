@@ -15,7 +15,7 @@ export type BoardProps = { room: RoomView; busy: boolean; move: (a: Record<strin
 type Load = () => Promise<{ default: ComponentType<BoardProps> }>;
 const from = (games: string[], load: Load): Record<string, Load> => Object.fromEntries(games.map((g) => [g, load]));
 /* games where the fewest points win */
-const FEWEST = ['hearts', 'golf', 'darts'];
+const FEWEST = ['hearts', 'golf', 'darts', 'sevens'];
 const BOARDS: Record<string, Load> = {
   ttt: () => import('../games/TicTacToe'),
   bg: () => import('../games/Backgammon'),
@@ -33,10 +33,11 @@ const BOARDS: Record<string, Load> = {
   mancala: () => import('../games/Mancala'),
   yacht: () => import('../games/Yacht'),
   mines: () => import('../games/Mines'),
-  ...from(['hearts', 'spades', 'shelem'], () => import('../games/Tricks')),
-  ...from(['big2', 'bluff', 'maid', 'fish'], () => import('../games/Shed')),
-  ...from(['gin', 'pasur', 'crib', 'truco'], () => import('../games/Collect')),
+  ...from(['hearts', 'spades', 'shelem', 'predict'], () => import('../games/Tricks')),
+  ...from(['big2', 'bluff', 'maid', 'fish', 'durak', 'president', 'sevens'], () => import('../games/Shed')),
+  ...from(['gin', 'pasur', 'crib', 'truco', 'scat'], () => import('../games/Collect')),
   poker: () => import('../games/Poker'),
+  blackjack: () => import('../games/Blackjack'),
   ...from(['pool', 'carrom', 'slide'], () => import('../games/Pool')),
   ...from(['bowling', 'golf'], () => import('../games/Lanes')),
   ...from(['darts', 'archery', 'hoops', 'cups', 'skee', 'penalty'], () => import('../games/Aim')),

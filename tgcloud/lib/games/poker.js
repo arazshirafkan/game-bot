@@ -239,3 +239,131 @@ export const poker = rules({
     return v;
   },
 });
+
+/*
+ * Twenty-One against the dealer, for 2 to 6, with play chips only. Eight rounds: everyone stakes at the same
+ * time, then in turn takes cards, stands, or doubles (twice the stake for exactly one more card). Over 21 is
+ * lost at once. The dealer's second card stays hidden until all are done; the dealer draws up to 17. An ace and a
+ * ten at once pay one and a half times. The most chips after the last round win.
+ *
+ * state: pts [seat] (chips), bets, hands [seat] (open), done [seat], dealer, deck, phase (bet, play, over), round,
+ * last ({ [seat]: won or lost } of the round before, whose cards stay on the table until the next one is dealt).
+ * actions: { type: 'bet', n } { type: 'hit' } { type: 'stand' } { type: 'double' }
+ */
+export const ROUNDS = 8;
+export const STAKE = 10; /* stakes are multiples of this */
+
+export function count21(cards) {
+  let v = cards.reduce((n, c) => n + (rankOf(c) === 14 ? 1 : Math.min(10, rankOf(c))), 0);
+  const soft = v <= 11 && cards.some((c) => rankOf(c) === 14);
+  if (soft) v += 10;
+  return { v, soft };
+}
+const natural = (cards) => cards.length === 2 && count21(cards).v === 21;
+/* What a finished hand wins (+) or loses (-). */
+export function pays21(cards, dealer, bet) {
+  const me = count21(cards).v;
+  const it = count21(dealer).v;
+  if (me > 21) return -bet;
+  if (natural(cards) !== natural(dealer)) return natural(cards) ? Math.floor(bet * 1.5) : -bet;
+  return it > 21 || me > it ? bet : me < it ? -bet : 0;
+}
+
+const betting = (s) => s.active.filter((x) => s.pts[x] > 0 && !s.bets[x]);
+function newStakes(s) {
+  s.phase = 'bet';
+  s.bets = perSeat(6, s.active, () => 0);
+  s.turn = -1;
+}
+/* The next player with cards to decide on; after the last one the dealer draws and the round is counted. */
+function next21(s) {
+  const x = s.active.find((i) => s.hands[i] && !s.done[i]);
+  if (x !== undefined) {
+    s.turn = x;
+    return;
+  }
+  const alive = s.active.some((i) => s.hands[i] && count21(s.hands[i]).v <= 21 && !natural(s.hands[i]));
+  while (alive && count21(s.dealer).v < 17) s.dealer.push(s.deck.pop());
+  const add = perSeat(6, s.active, (i) => (s.hands[i] ? pays21(s.hands[i], s.dealer, s.bets[i]) : 0));
+  for (const i of s.active) s.pts[i] += add[i];
+  s.last = add;
+  logEvent(s, { type: 'round', dealer: s.dealer, add });
+  if (s.round >= ROUNDS || s.active.filter((i) => s.pts[i] > 0).length < 2) {
+    s.w = leaders(s.pts, s.active);
+    s.phase = 'over';
+    s.turn = -1;
+    return;
+  }
+  s.round += 1;
+  newStakes(s);
+}
+
+export const blackjack = rules({
+  SEATS: 6,
+  MIN_SEATS: 2,
+  BOT_FILL: 4,
+  TURN_SEC: 30,
+  LOOSE: true,
+  create(opts) {
+    const active = seatsOf(opts, 6, 2);
+    const s = { active, pts: perSeat(6, active, () => START), hands: perSeat(6, [], () => null), done: perSeat(6, active, () => true), dealer: [], deck: [], round: 1, last: null, w: null, log: [], seq: 0 };
+    newStakes(s);
+    return s;
+  },
+  waiting: (s) => (s.w ? [] : s.phase === 'bet' ? betting(s) : [s.turn]),
+  act(state, seat, a, rng = Math.random) {
+    if (state.w) return { error: 'GAME_OVER' };
+    if (!a) return { error: 'BAD_ACTION' };
+    if (state.phase === 'bet') {
+      if (!betting(state).includes(seat)) return { error: 'NOT_YOUR_TURN' };
+      const all = a.n === state.pts[seat];
+      if (a.type !== 'bet' || !Number.isInteger(a.n) || a.n < 1 || a.n > state.pts[seat] || (a.n % STAKE && !all)) return { error: 'BAD_BID' };
+      const s = clone(state);
+      s.bets[seat] = a.n;
+      logEvent(s, { type: 'bet', seat, n: a.n });
+      if (betting(s).length) return { state: s };
+      s.deck = newDeck(rng);
+      s.hands = perSeat(6, s.active.filter((x) => s.bets[x]), () => [s.deck.pop(), s.deck.pop()]);
+      s.dealer = [s.deck.pop(), s.deck.pop()];
+      /* a dealer's twenty-one is shown at once: nobody can do anything about it */
+      const over = natural(s.dealer);
+      s.done = perSeat(6, s.active, (x) => over || !s.hands[x] || natural(s.hands[x]));
+      s.phase = 'play';
+      s.last = null;
+      logEvent(s, { type: 'deal', round: s.round });
+      next21(s);
+      return { state: s };
+    }
+    if (seat !== state.turn) return { error: 'NOT_YOUR_TURN' };
+    if (!['hit', 'stand', 'double'].includes(a.type)) return { error: 'BAD_ACTION' };
+    const s = clone(state);
+    if (a.type === 'double') {
+      if (s.hands[seat].length !== 2 || s.pts[seat] < s.bets[seat] * 2) return { error: 'CANT_DOUBLE' };
+      s.bets[seat] *= 2;
+    }
+    if (a.type !== 'stand') s.hands[seat].push(s.deck.pop());
+    const { v } = count21(s.hands[seat]);
+    logEvent(s, { type: a.type, seat, v, ...(a.type === 'stand' ? {} : { card: s.hands[seat][s.hands[seat].length - 1] }) });
+    if (a.type !== 'hit' || v >= 21) s.done[seat] = true;
+    next21(s);
+    return { state: s };
+  },
+  auto(s, seat, rng = Math.random) {
+    if (s.phase === 'bet') {
+      const n = Math.floor((s.pts[seat] * (0.08 + rng() * 0.14)) / STAKE) * STAKE;
+      return { type: 'bet', n: Math.min(s.pts[seat], Math.max(STAKE * 2, n)) };
+    }
+    const { v, soft } = count21(s.hands[seat]);
+    const up = Math.min(10, rankOf(s.dealer[0]) === 14 ? 11 : rankOf(s.dealer[0]));
+    const ace = rankOf(s.dealer[0]) === 14;
+    if (s.hands[seat].length === 2 && !soft && (v === 11 || (v === 10 && up < 10)) && s.pts[seat] >= s.bets[seat] * 2) return { type: 'double' };
+    if (soft) return { type: v <= 17 ? 'hit' : 'stand' };
+    return { type: v <= 11 || (v <= 16 && (ace || up >= 7)) || (v === 12 && up <= 3) ? 'hit' : 'stand' };
+  },
+  view(state) {
+    const v = clone(state);
+    delete v.deck;
+    if (state.phase === 'play') v.dealer = state.dealer.slice(0, 1);
+    return v;
+  },
+});

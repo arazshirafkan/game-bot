@@ -1,5 +1,5 @@
 /*
- * Trick-taking games for four: Hearts, Spades and Shelem. Pure; see cards.js for the shared parts and hokm.js
+ * Trick-taking games for four: Hearts, Spades, Shelem and Call Your Tricks. Pure; see cards.js for the shared parts and hokm.js
  * for the older sibling. Each deals a new hand by itself until somebody reaches the target.
  *
  * Hearts: every heart is a point, the queen of spades thirteen, and points are bad. Three cards are passed
@@ -12,6 +12,9 @@
  *   cards of the table, puts four away, and leads: that card's suit is trump. A trick is 5 points, aces and
  *   tens 10, fives 5: 165 in all. The bidder's pair scores what it made if it reached the bid and loses the
  *   bid otherwise; the other pair keeps what it took. All 165 count double. First pair to 500.
+ * Call Your Tricks (the old "oh hell"): everyone for themselves, seven hands of three to nine cards. A card is
+ *   turned for trump, then everyone says how many tricks they will take; the last to speak may not make the
+ *   calls add up to the number of tricks. Exactly right is 10 and one for each trick, anything else nothing.
  */
 import { byRank, follow, hideHands, leaders, newDeck, nextSeat, rankOf, rules, seatsOf, suitOf, winning, without } from './cards.js';
 import { clone, logEvent } from './util.js';
@@ -453,4 +456,105 @@ export const shelem = rules({
     v.floor = state.floor.length;
     return v;
   },
+});
+
+/* ---------- Call Your Tricks ---------- */
+
+export const SIZES = [3, 4, 5, 6, 7, 8, 9]; /* cards each, hand after hand */
+
+function predictDeal(s, rng) {
+  const d = newDeck(rng);
+  s.size = SIZES[s.hand - 1];
+  s.hands = ALL.map((i) => d.slice(i * s.size, (i + 1) * s.size));
+  s.up = d[4 * s.size];
+  s.trump = suitOf(s.up);
+  s.bids = [null, null, null, null];
+  s.tricks = [0, 0, 0, 0];
+  s.trick = [];
+  s.phase = 'bid';
+  s.turn = s.lead;
+  logEvent(s, { type: 'deal', hand: s.hand });
+}
+/* The call the last to speak may not make (-1: everything is allowed). */
+export function barred(s) {
+  const said = s.bids.filter((b) => b !== null);
+  return said.length === 3 ? s.size - said.reduce((a, b) => a + b, 0) : -1;
+}
+
+export const predict = rules({
+  SEATS: 4,
+  TURN_SEC: 40,
+  legal: (s, seat) => follow(s.hands[seat], s.trick),
+  create(opts, rng = Math.random) {
+    const s = { active: ALL, pts: [0, 0, 0, 0], hand: 1, lead: Math.floor(rng() * 4), w: null, log: [], seq: 0 };
+    predictDeal(s, rng);
+    return s;
+  },
+  act(state, seat, a, rng = Math.random) {
+    if (state.w) return { error: 'GAME_OVER' };
+    if (seat !== state.turn) return { error: 'NOT_YOUR_TURN' };
+    if (state.phase === 'bid') {
+      if (!a || a.type !== 'bid' || !Number.isInteger(a.bid) || a.bid < 0 || a.bid > state.size) return { error: 'BAD_ACTION' };
+      if (a.bid === barred(state)) return { error: 'BAD_BID' };
+      const s = clone(state);
+      s.bids[seat] = a.bid;
+      logEvent(s, { type: 'bid', seat, bid: a.bid });
+      s.turn = (seat + 1) % 4;
+      if (s.bids.every((b) => b !== null)) s.phase = 'play';
+      return { state: s };
+    }
+    if (!a || a.type !== 'play' || !state.hands[seat].includes(a.card)) return { error: 'NOT_YOUR_CARD' };
+    if (!follow(state.hands[seat], state.trick).includes(a.card)) return { error: 'MUST_FOLLOW_SUIT' };
+    const s = clone(state);
+    s.hands[seat] = without(s.hands[seat], [a.card]);
+    s.trick.push({ seat, card: a.card });
+    logEvent(s, { type: 'play', seat, card: a.card });
+    s.turn = (seat + 1) % 4;
+    if (s.trick.length < 4) return { state: s };
+    const w = winning(s.trick, s.trump).seat;
+    s.tricks[w] += 1;
+    s.trick = [];
+    s.turn = w;
+    logEvent(s, { type: 'trick', seat: w });
+    if (s.hands[w].length) return { state: s };
+    const add = ALL.map((i) => (s.tricks[i] === s.bids[i] ? 10 + s.bids[i] : 0));
+    s.pts = s.pts.map((x, i) => x + add[i]);
+    logEvent(s, { type: 'hand', add });
+    if (s.hand >= SIZES.length) {
+      s.w = leaders(s.pts, ALL);
+      s.turn = -1;
+      s.phase = 'over';
+      return { state: s };
+    }
+    s.hand += 1;
+    s.lead = (s.lead + 1) % 4;
+    predictDeal(s, rng);
+    return { state: s };
+  },
+  auto(s, seat) {
+    const hand = s.hands[seat];
+    if (s.phase === 'bid') {
+      let n = 0;
+      for (const c of hand) {
+        const r = rankOf(c);
+        if (suitOf(c) === s.trump) n += r >= 12 ? 0.95 : r >= 9 ? 0.65 : 0.4;
+        else n += r === 14 ? 0.8 : r === 13 ? 0.5 : r === 12 ? 0.2 : 0;
+      }
+      const no = barred(s);
+      const bid = Math.min(s.size, Math.round(n));
+      return { type: 'bid', bid: bid !== no ? bid : bid > n || bid === s.size ? (bid ? bid - 1 : 1) : bid + 1 };
+    }
+    const legal = follow(hand, s.trick);
+    const play = (card) => ({ type: 'play', card });
+    /* plain cards before trumps */
+    const weight = (c) => rankOf(c) + (suitOf(c) === s.trump ? 13 : 0);
+    const up = legal.slice().sort((a, b) => weight(a) - weight(b));
+    const want = s.tricks[seat] < s.bids[seat];
+    if (!s.trick.length) return play(want ? up[up.length - 1] : up[0]);
+    const wins = beating(up, s.trick, s.trump);
+    const lose = without(up, wins);
+    if (want) return play(wins.length ? wins[s.trick.length === 3 ? 0 : wins.length - 1] : lose[0]);
+    return play(lose.length ? lose[lose.length - 1] : wins[s.trick.length === 3 ? wins.length - 1 : 0]);
+  },
+  view: (state, seat) => hideHands(clone(state), seat),
 });

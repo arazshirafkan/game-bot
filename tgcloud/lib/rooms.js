@@ -43,10 +43,10 @@ import * as rps from './games/rps.js';
 import * as sea from './games/sea.js';
 import * as ttt from './games/tictactoe.js';
 import * as yacht from './games/yacht.js';
-import { crib, gin, pasur, truco } from './games/collect.js';
-import { poker } from './games/poker.js';
-import { big2, bluff, fish, maid } from './games/shed.js';
-import { hearts, shelem, spades } from './games/tricks.js';
+import { crib, gin, pasur, scat, truco } from './games/collect.js';
+import { blackjack, poker } from './games/poker.js';
+import { big2, bluff, durak, fish, maid, president, sevens } from './games/shed.js';
+import { hearts, predict, shelem, spades } from './games/tricks.js';
 import { archery, cups, darts, hoops, penalty, skee } from './games/aim.js';
 import { bowling, golf } from './games/lanes.js';
 import { carrom, pool, slide } from './games/pool.js';
@@ -64,6 +64,7 @@ import { bumpCounter, nowSec, recordResult } from './store.js';
 export const MODS = {
   ttt, bg, hokm, ludo, chess, reversi, dots, rps, haft, checkers, domino, sea, four, mancala, yacht, mines,
   hearts, spades, shelem, big2, bluff, maid, fish, gin, pasur, crib, truco, poker,
+  durak, president, sevens, blackjack, predict, scat,
   pool, darts, bowling, golf, penalty, hoops, carrom, archery, tanks, arena, cups, skee, slide,
   letters, wordhunt, estate, realm, gems, polys, go, legion,
   draw, trivia, bingo, blanks, island, wolf, council,

@@ -1,4 +1,4 @@
-// Gin Rummy, Pasur, Cribbage and Truco: collecting, counting and calling.
+// Gin Rummy, Pasur, Cribbage, Truco and Thirty-One: collecting, counting and calling.
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import * as rules from '../../tgcloud/lib/games/collect.js';
@@ -254,7 +254,62 @@ function Truco({ room, busy, move }: BoardProps) {
   );
 }
 
+const points31 = (x: number) => (x % 1 ? `${n(Math.floor(x))}½` : n(x));
+function Scat({ room, busy, move }: BoardProps) {
+  const s = room.state;
+  const [sel, setSel] = useState('');
+  const [end, setEnd] = useState<any>(null);
+  const [banner, setBanner] = useState('');
+  const [says, say] = useSays();
+  useEffect(() => { setSel(''); }, [room.ver]);
+  const animating = useReplay(room, (e) => {
+    const own = e.seat === room.you;
+    if (e.type === 'draw' && !own) { say(e.seat, t(e.from === 'pile' ? 'gin_took' : 'gin_drew')); return 450; }
+    if (e.type === 'discard' && !own) { haptic.soft(); return 200; }
+    if (e.type === 'knock') { setBanner(t('scat_knocks', { name: nameOf(room, e.seat) })); haptic.warning(); return 1400; }
+    if (e.type === 'hand') { setBanner(''); setEnd(e); if (e.lost[room.you]) haptic.error(); else haptic.success(); return 4600; }
+    return 0;
+  }, () => { setEnd(null); setBanner(''); });
+  const mine = myTurn(room) && !animating;
+  const hand = sortHand(s.hands[room.you] || []);
+  const draw = mine && s.phase === 'draw';
+  const drop = mine && s.phase === 'discard';
+  const tap = (c: string) => { if (drop && c !== s.took) { haptic.select(); setSel(c); } };
+  return (
+    <div class="hf">
+      <TablePlayers room={room} says={says} mark={(x) => (s.lives[x] ? '' : 'gone')} note={(x) => <>{s.lives[x] ? '❤️'.repeat(s.lives[x]) : '—'}{x === s.knock && ' ✋'}</>} />
+      <div class="table kit-table tall">
+        {end ? (
+          <div class="scat-end" key={end.n}>
+            {end.hit >= 0 && <b>{t('scat_hit', { name: nameOf(room, end.hit) })}</b>}
+            {(s.active as number[]).filter((x) => end.hands[x]).map((x) => (
+              <div key={x} class={end.lost[x] ? 'lost' : ''}><small class="ellipsis">{nameOf(room, x)}{x === end.knock && ' ✋'}</small><Row cards={end.hands[x]} /><em>{points31(end.val[x])}{end.lost[x] > 0 && ` ${'💔'.repeat(end.lost[x])}`}</em></div>
+            ))}
+          </div>
+        ) : (
+          <>
+            <div class="hf-mid gin-mid">
+              <button class={`hf-stock${draw ? ' can' : ''}`} disabled={!draw || busy} onClick={() => { haptic.tap(); move({ type: 'draw', from: 'stock' }); }} aria-label="stock"><i /><i /><i /><b>{n(s.stock)}</b></button>
+              <button class={`gin-pile${draw ? ' can' : ''}`} disabled={!draw || busy} onClick={() => { haptic.tap(); move({ type: 'draw', from: 'pile' }); }} aria-label="pile">
+                {(s.pile as string[]).map((c) => <Card key={c} card={c} />)}
+              </button>
+            </div>
+            <Banner text={banner} />
+            {!banner && <div class="hf-turn">{draw ? t('gin_draw') : drop ? t('gin_discard') : turnLine(room)}</div>}
+          </>
+        )}
+      </div>
+      <div class="acts row">
+        {draw && s.knock < 0 && <Button kind="secondary" disabled={busy} onClick={() => { haptic.medium(); move({ type: 'knock' }); }}>✋ {t('scat_knock')} · {points31(rules.count31(hand))}</Button>}
+        {drop && <Button disabled={busy || !sel} onClick={() => { haptic.medium(); move({ type: 'discard', card: sel }); }}>{t('gin_discard_do')}</Button>}
+        {!drop && !(draw && s.knock < 0) && hand.length > 0 && <p class="hint">{t('scat_sum', { n: points31(rules.count31(hand)) })}</p>}
+      </div>
+      {room.you >= 0 && <Hand cards={hand} sel={sel ? [sel] : []} live={drop} dim={(c) => c === s.took} onTap={tap} dealKey={s.hand} />}
+    </div>
+  );
+}
+
 export default function Collect(p: BoardProps) {
-  const B = ({ gin: Gin, pasur: Pasur, crib: Crib, truco: Truco } as Record<string, typeof Gin>)[p.room.game];
+  const B = ({ gin: Gin, pasur: Pasur, crib: Crib, truco: Truco, scat: Scat } as Record<string, typeof Gin>)[p.room.game];
   return <B {...p} />;
 }

@@ -1,5 +1,5 @@
 /*
- * Card games about making sets and counting: Gin Rummy, Pasur, Cribbage and Truco. Pure; see cards.js.
+ * Card games about making sets and counting: Gin Rummy, Pasur, Cribbage, Truco and Thirty-One. Pure; see cards.js.
  *
  * Gin Rummy (2): ten cards; draw, then discard. With 10 or less left outside your sets and runs you may knock;
  *   the other lays off on yours, and the difference is yours (25 more for gin, 25 to the other if they have as
@@ -12,6 +12,10 @@
  * Truco (2), the Argentine one: 40 Spanish cards, three each, best of three tricks. A hand is worth one point;
  *   truco, retruco and vale cuatro raise it to 2, 3, 4, and envido bets on the best pair of a suit. The other
  *   accepts, raises or gives up. First to 15.
+ * Thirty-One (2–6): three cards; take one (stock or open pile) and throw one. Only cards of one suit count
+ *   together (ace 11, pictures 10), three of a kind is 30 and a half. Instead of taking you may knock: the
+ *   others have one more turn, then the lowest loses a life (two if it knocked). 31 ends the hand at once and
+ *   costs everyone else a life. Three lives each; the last one left wins.
  */
 import { anySeat, byRank, hideHands, leaders, newDeck, nextSeat, perSeat, rankOf, rules, seatsOf, suitOf, without } from './cards.js';
 import { clone, logEvent, shuffle } from './util.js';
@@ -690,6 +694,123 @@ export const truco = rules({
     const v = hideHands(clone(state), seat);
     v.dealt = null;
     v.mine = seat >= 0 ? envidoOf(state.dealt[seat]) : 0;
+    return v;
+  },
+});
+
+/* ---------- Thirty-One ---------- */
+
+export const LIVES = 3;
+const LONG = 15; /* turns each after which the hands are shown anyway */
+const worth31 = (c) => (rankOf(c) === 14 ? 11 : Math.min(10, rankOf(c)));
+/* The best suit of a hand, or 30.5 for three of a kind. */
+export function count31(hand) {
+  if (hand.length === 3 && hand.every((c) => rankOf(c) === rankOf(hand[0]))) return 30.5;
+  return Math.max(0, ...['S', 'H', 'D', 'C'].map((x) => hand.filter((c) => suitOf(c) === x).reduce((n, c) => n + worth31(c), 0)));
+}
+const living = (s) => s.active.filter((x) => s.lives[x] > 0);
+
+function scatDeal(s, rng) {
+  s.stock = newDeck(rng);
+  s.hands = perSeat(6, living(s), () => s.stock.splice(0, 3));
+  s.pile = [s.stock.shift()];
+  s.knock = -1;
+  s.took = null;
+  s.turns = 0;
+  s.phase = 'draw';
+  logEvent(s, { type: 'deal', hand: s.hand });
+}
+function scatShow(s, hit, rng) {
+  const live = living(s);
+  const val = perSeat(6, live, (x) => count31(s.hands[x]));
+  const least = Math.min(...live.map((x) => val[x]));
+  const lost = perSeat(6, live, (x) => (hit >= 0 ? (x === hit ? 0 : 1) : val[x] > least ? 0 : x === s.knock ? 2 : 1));
+  for (const x of live) s.lives[x] = Math.max(0, s.lives[x] - lost[x]);
+  logEvent(s, { type: 'hand', hands: s.hands, val, lost, knock: s.knock, hit });
+  const left = living(s);
+  if (left.length <= 1) {
+    s.w = left.length ? left : live;
+    s.turn = -1;
+    s.phase = 'over';
+    return;
+  }
+  s.hand += 1;
+  s.lead = nextSeat(s.active, s.lead, 1, (x) => left.includes(x));
+  s.turn = s.lead;
+  scatDeal(s, rng);
+}
+
+export const scat = rules({
+  SEATS: 6,
+  MIN_SEATS: 2,
+  BOT_FILL: 4,
+  TURN_SEC: 35,
+  create(opts, rng = Math.random) {
+    const active = seatsOf(opts, 6, 2);
+    const lead = anySeat(active, rng);
+    const s = { active, lives: perSeat(6, active, () => LIVES), hand: 1, lead, turn: lead, w: null, log: [], seq: 0 };
+    scatDeal(s, rng);
+    return s;
+  },
+  act(state, seat, a, rng = Math.random) {
+    if (state.w) return { error: 'GAME_OVER' };
+    if (seat !== state.turn) return { error: 'NOT_YOUR_TURN' };
+    if (!a) return { error: 'BAD_ACTION' };
+    const s = clone(state);
+    const on = () => {
+      s.turns += 1;
+      s.phase = 'draw';
+      s.turn = nextSeat(s.active, seat, 1, (x) => s.lives[x] > 0);
+      if (s.turn === s.knock || s.turns >= LONG * living(s).length) scatShow(s, -1, rng);
+      return { state: s };
+    };
+    if (s.phase === 'draw') {
+      if (a.type === 'knock') {
+        if (s.knock >= 0) return { error: 'CANT_KNOCK' };
+        s.knock = seat;
+        logEvent(s, { type: 'knock', seat });
+        return on();
+      }
+      if (a.type !== 'draw' || !['stock', 'pile'].includes(a.from)) return { error: 'BAD_ACTION' };
+      if (a.from === 'pile') {
+        s.took = s.pile.pop();
+        s.hands[seat].push(s.took);
+      } else {
+        if (!s.stock.length) s.stock = shuffle(s.pile.splice(0, s.pile.length - 1), rng);
+        s.hands[seat].push(s.stock.shift());
+      }
+      logEvent(s, { type: 'draw', seat, from: a.from });
+      s.phase = 'discard';
+      return { state: s };
+    }
+    if (a.type !== 'discard' || !s.hands[seat].includes(a.card)) return { error: 'NOT_YOUR_CARD' };
+    if (a.card === s.took) return { error: 'JUST_TAKEN' };
+    s.hands[seat] = without(s.hands[seat], [a.card]);
+    s.pile.push(a.card);
+    s.took = null;
+    logEvent(s, { type: 'discard', seat, card: a.card });
+    if (count31(s.hands[seat]) === 31) {
+      scatShow(s, seat, rng);
+      return { state: s };
+    }
+    return on();
+  },
+  auto(s, seat) {
+    const hand = s.hands[seat];
+    /* the best three of four, and which one goes */
+    const drop = (cards, keep) => cards.filter((c) => c !== keep).map((c) => ({ c, v: count31(without(cards, [c])) })).sort((a, b) => b.v - a.v || worth31(a.c) - worth31(b.c))[0];
+    if (s.phase === 'discard') return { type: 'discard', card: drop(hand, s.took).c };
+    const now = count31(hand);
+    if (s.knock < 0 && now >= 28 - Math.min(6, Math.floor(s.turns / living(s).length))) return { type: 'knock' };
+    const top = s.pile[s.pile.length - 1];
+    const gain = drop(hand.concat([top]), top).v - now;
+    return { type: 'draw', from: gain >= 4 || (gain > 0 && now >= 20) ? 'pile' : 'stock' };
+  },
+  view(state, seat) {
+    const v = hideHands(clone(state), seat);
+    v.stock = state.stock.length;
+    v.pile = state.pile.slice(-2);
+    if (state.turn !== seat) v.took = null;
     return v;
   },
 });

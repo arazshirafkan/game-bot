@@ -1,4 +1,4 @@
-// The trick-taking tables: Hearts, Spades and Shelem. One board, with each game's own scores and choices.
+// The trick-taking tables: Hearts, Spades, Shelem and Call Your Tricks. One board, with each game's own scores and choices.
 import { useEffect, useState } from 'preact/hooks';
 import * as rules from '../../tgcloud/lib/games/tricks.js';
 import { n, t } from '../i18n';
@@ -6,11 +6,11 @@ import type { BoardProps } from '../screens/Room';
 import { haptic } from '../tg';
 import { Button, toast } from '../ui';
 import { myTurn } from '../useRoom';
-import { nameOf, turnLine, RED, sortHand, SUIT } from './common';
+import { Card, nameOf, turnLine, RED, sortHand, SUIT } from './common';
 import { Banner, FourTable, Hand, MyLine, signed, type Trick, useReplay } from './kit';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const MODS: Record<string, any> = { hearts: rules.hearts, spades: rules.spades, shelem: rules.shelem };
+const MODS: Record<string, any> = { hearts: rules.hearts, spades: rules.spades, shelem: rules.shelem, predict: rules.predict };
 
 export default function Tricks({ room, busy, move }: BoardProps) {
   const s = room.state;
@@ -50,6 +50,7 @@ export default function Tricks({ room, busy, move }: BoardProps) {
     if (e.type === 'hand') {
       setShown({ trick: [], to: -1 });
       if (g === 'hearts') setBanner(e.moon >= 0 ? t('hearts_moon', { name: who(e.moon) }) : `${t('hand_over')} · ${t('lobby_you')} ${signed(e.add[me])}`);
+      else if (g === 'predict') setBanner(`${t('hand_over')} · ${e.add[me] ? `${t('predict_right')} ${signed(e.add[me])}` : `${t('lobby_you')} ${n(0)}`}`);
       else setBanner(`${pair(team)} ${signed(e.add[team])} · ${pair(1 - team)} ${signed(e.add[1 - team])}`);
       return 2200;
     }
@@ -64,6 +65,8 @@ export default function Tricks({ room, busy, move }: BoardProps) {
   useEffect(() => { setSel((x) => x.filter((c) => hand.includes(c))); }, [room.ver]);
   const least = Math.max(rules.BID_MIN, (s.bid || 0) + 5);
   useEffect(() => { if (g === 'shelem') setBid(least); }, [least, s.phase]);
+
+  const no = g === 'predict' && s.phase === 'bid' ? rules.barred(s) : -1; /* the call the last to speak may not make */
 
   async function tap(card: string) {
     if (!mine || busy) return;
@@ -89,13 +92,21 @@ export default function Tricks({ room, busy, move }: BoardProps) {
   }
 
   const tricksOf = (seat: number) => (g === 'hearts' ? `${n(s.pts[seat])}${s.got[seat] ? ` ${signed(s.got[seat])}` : ''} ♥`
+    : g === 'predict' ? <><bdi>{s.bids[seat] === null ? '—' : `${n(s.tricks[seat])} / ${n(s.bids[seat])}`}</bdi>{'\u2003'}⭐ <bdi>{n(s.pts[seat])}</bdi></>
     : g === 'spades' ? (s.bids[seat] === null ? '—' : `${n(s.tricks[seat])} / ${n(s.bids[seat])}`)
       : s.phase === 'bid' ? (s.bids[seat] === null ? '—' : s.bids[seat] ? n(s.bids[seat]) : t('say_pass')) : seat === s.bidder ? `${n(s.bid)}` : '');
 
   const waiting = !animating && room.status === 'playing' && !mine && (s.phase === 'pass' ? t('hearts_wait') : s.phase !== 'play' ? turnLine(room) : '');
   return (
     <div class={`hokm tricks tricks-${g}`}>
-      {g !== 'hearts' && (
+      {g === 'predict' && (
+        <div class="hokm-score">
+          <div class="team-score"><span>{t('hand_n_of', { n: s.hand, m: rules.SIZES.length })}</span></div>
+          <div class="trump-badge"><span class="hint">{t('hokm_trump')}</span><b class={RED(s.trump) ? 'red' : ''}>{SUIT[s.trump]}</b></div>
+          <div class="team-score"><span class="predict-up"><Card card={s.up} /></span></div>
+        </div>
+      )}
+      {['spades', 'shelem'].includes(g) && (
         <div class="hokm-score">
           <div class="team-score us"><span>{t('hokm_us')}</span><b>{n(s.score[team])}</b><em class="txt">{g === 'spades' ? t('spades_bags', { n: s.bags[team] }) : n(s.took[team])}</em></div>
           <div class="trump-badge">
@@ -122,6 +133,12 @@ export default function Tricks({ room, busy, move }: BoardProps) {
         <div class="acts">
           <p class="hint">{t('spades_ask')}</p>
           <div class="bid-grid">{Array.from({ length: 14 }, (_, i) => <button key={i} disabled={busy} onClick={() => { haptic.medium(); move({ type: 'bid', bid: i }); }}>{n(i)}</button>)}</div>
+        </div>
+      )}
+      {mine && g === 'predict' && s.phase === 'bid' && (
+        <div class="acts">
+          <p class="hint">{t('spades_ask')}{no >= 0 && no <= s.size && <> {t('predict_barred', { n: no })}</>}</p>
+          <div class="bid-grid">{Array.from({ length: s.size + 1 }, (_, i) => <button key={i} disabled={busy || i === no} onClick={() => { haptic.medium(); move({ type: 'bid', bid: i }); }}>{n(i)}</button>)}</div>
         </div>
       )}
       {mine && g === 'shelem' && s.phase === 'bid' && (

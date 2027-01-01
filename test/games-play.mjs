@@ -182,6 +182,58 @@ export const PLAY = {
     await made(c, 'raise', () => c.p.click(primary));
     if (await myMove(c, '.acts .btn')) await made(c, 'call', () => c.p.locator('.acts .btn:not(.primary)').last().click());
   },
+  async durak(c) {
+    for (let k = 0; k < 3; k += 1) {
+      const r = await myMove(c, '.your-turn');
+      if (!r) return;
+      const a = c.mod.auto(r.state, c.seat, Math.random);
+      if (['pass', 'take'].includes(a.type)) await made(c, a.type, () => c.p.click('.acts .btn.secondary'));
+      else await choose(c, a.cards || [a.card], a.type);
+    }
+  },
+  async president(c) {
+    for (let k = 0; k < 3; k += 1) {
+      const r = await myMove(c, '.acts .btn');
+      if (!r) return;
+      const a = c.mod.auto(r.state, c.seat, Math.random);
+      if (a.type === 'pass') await made(c, 'pass', () => c.p.click('.acts .btn.secondary'));
+      else await choose(c, a.cards.slice(0, 1), 'play'); /* one tap picks the whole set */
+    }
+  },
+  async sevens(c) {
+    for (let k = 0; k < 2; k += 1) {
+      const r = await myMove(c, '.your-turn');
+      if (!r) return;
+      await choose(c, [c.mod.auto(r.state, c.seat).card], 'play');
+    }
+  },
+  async blackjack(c) {
+    await myMove(c, '.poker-raise');
+    await c.p.locator('.poker-raise .step').last().click();
+    await made(c, 'stake', () => c.p.click(primary));
+    for (let k = 0; k < 2; k += 1) {
+      const r = await myMove(c, primary);
+      if (!r || r.state.phase !== 'play') return;
+      await c.shot('1b-cards');
+      await made(c, 'card', () => c.p.click(primary));
+    }
+  },
+  async predict(c) {
+    await myMove(c, '.bid-grid');
+    await c.shot('1b-bid');
+    await made(c, 'bid', () => c.p.locator('.bid-grid button:not([disabled])').nth(1).click());
+    await trick(c);
+  },
+  async scat(c) {
+    for (let k = 0; k < 2; k += 1) {
+      const r = await myMove(c, '.hf-stock.can');
+      if (!r) return;
+      await made(c, 'draw', () => c.p.click('.hf-stock', { force: true }));
+      await c.p.waitForSelector('.acts .btn.primary');
+      await card(c, 3).click();
+      await made(c, 'throw', () => c.p.click(primary));
+    }
+  },
   pool: aimed(0.45, 0.3),
   carrom: aimed(0.5, 0.5),
   slide: aimed(0.5, 0.25),

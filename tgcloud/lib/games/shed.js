@@ -1,6 +1,6 @@
 /*
- * Card games about getting rid of cards, or of the wrong card: Big Two, Bluff, Odd Queen, and Go Fish (which
- * collects instead). Pure; see cards.js for the shared parts.
+ * Card games about getting rid of cards, or of the wrong card: Big Two, Bluff, Odd Queen, Durak, President and
+ * Sevens, and Go Fish (which collects instead). Pure; see cards.js for the shared parts.
  *
  * Big Two: thirteen cards each. Singles, pairs, triples and five-card hands (straight, flush, full house, four
  *   and one, straight flush) are beaten by a higher one of the same size. Two is the highest rank, then ace;
@@ -13,6 +13,13 @@
  *   a hidden card from the next player. Whoever is left with the queen loses.
  * Go Fish: ask someone for a rank you hold. They hand over all they have and you go again; else you draw from
  *   the pond (a lucky catch of the rank you asked for also goes again). Four of a kind make a book; most win.
+ * Durak: 36 cards, six each, the card under the stock names the trump. The attacker lays cards of one rank; the
+ *   next player beats each with a higher one of its suit or a trump, or takes everything. Anyone but the
+ *   defender may add cards of a rank on the table. Hands are filled up to six. The last with cards loses.
+ * President: one to four cards of a rank are beaten by as many of a higher one (two is the highest). Four hands;
+ *   the first out scores most, and gets the two best cards of the last one for the next hand.
+ * Sevens: the seven of diamonds starts; every suit is built from its seven down to the ace and up to the king.
+ *   Whoever can't play is passed over. Three hands; each card left costs a point, the fewest win.
  */
 import { anySeat, byRank, deck, hideHands, leaders, newDeck, nextSeat, perSeat, rankOf, rules, seatsOf, suitOf, without } from './cards.js';
 import { clone, logEvent, randInt, shuffle } from './util.js';
@@ -404,4 +411,339 @@ export const fish = rules({
     delete v.known;
     return v;
   },
+});
+
+/* ---------- Durak ---------- */
+
+const BOUTS = 90; /* cards could go round for ever: then whoever holds the most loses */
+const holds = (s) => (x) => s.hands[x].length > 0;
+/* Does card `c` beat card `a`? */
+export const covers = (c, a, trump) => (suitOf(c) === suitOf(a) ? rankOf(c) > rankOf(a) : suitOf(c) === trump);
+const ranksOn = (table) => table.flatMap((p) => [p.c, p.d]).filter(Boolean).map(rankOf);
+/* The cards of `hand` that may be added to what lies on the table. */
+export const addable = (hand, table) => (table.length ? hand.filter((c) => ranksOn(table).includes(rankOf(c))) : hand.slice());
+
+function bout(s, attacker) {
+  s.attacker = attacker;
+  s.defender = nextSeat(s.active, attacker, 1, holds(s));
+  s.table = [];
+  s.done = [];
+  s.most = Math.min(6, s.hands[s.defender].length);
+  s.turn = attacker;
+  s.bouts += 1;
+}
+/* Everything is beaten: whoever can still add a card is asked, the attacker first. */
+function askMore(s) {
+  let x = s.attacker;
+  for (let i = 0; s.table.length < s.most && i < s.active.length; i += 1) {
+    if (x !== s.defender && !s.done.includes(x) && addable(s.hands[x], s.table).length) {
+      s.turn = x;
+      return;
+    }
+    x = nextSeat(s.active, x);
+  }
+  logEvent(s, { type: 'beaten', seat: s.defender });
+  boutEnd(s, false);
+}
+function boutEnd(s, took) {
+  const had = s.active.filter((x) => !s.safe.includes(x));
+  const order = s.active.map((_, i) => nextSeat(s.active, s.attacker, i)).filter((x) => x !== s.defender).concat([s.defender]);
+  for (const x of order) if (had.includes(x)) s.hands[x] = s.hands[x].concat(s.deck.splice(0, Math.max(0, 6 - s.hands[x].length)));
+  for (const x of had) {
+    if (s.hands[x].length) continue;
+    s.safe.push(x);
+    logEvent(s, { type: 'safe', seat: x });
+  }
+  const left = s.active.filter(holds(s));
+  s.table = [];
+  if (left.length <= 1 || s.bouts >= BOUTS) {
+    const most = leaders(s.hands.map((h) => (h ? h.length : 0)), s.active);
+    s.loser = left.length && most.length === 1 ? most[0] : null;
+    s.w = s.loser === null ? s.active.slice() : s.active.filter((x) => x !== s.loser);
+    s.turn = -1;
+    logEvent(s, { type: 'end', loser: s.loser });
+    return;
+  }
+  bout(s, !took && s.hands[s.defender].length ? s.defender : nextSeat(s.active, s.defender, 1, holds(s)));
+}
+
+export const durak = rules({
+  SEATS,
+  MIN_SEATS: 2,
+  TURN_SEC: 40,
+  create(opts, rng = Math.random) {
+    const active = seatsOf(opts, SEATS, 2);
+    const d = shuffle(deck().filter((c) => rankOf(c) >= 6), rng);
+    const hands = perSeat(SEATS, active, () => d.splice(0, 6));
+    const up = d[d.length - 1];
+    const s = { active, hands, deck: d, up, trump: suitOf(up), safe: [], bouts: 0, w: null, loser: null, log: [], seq: 0 };
+    /* the lowest trump attacks first */
+    const lowest = (x) => Math.min(99, ...hands[x].filter((c) => suitOf(c) === s.trump).map(rankOf));
+    const first = active.slice().sort((a, b) => lowest(a) - lowest(b))[0];
+    logEvent(s, { type: 'start', seat: first });
+    bout(s, first);
+    return s;
+  },
+  act(state, seat, a) {
+    if (state.w) return { error: 'GAME_OVER' };
+    if (seat !== state.turn) return { error: 'NOT_YOUR_TURN' };
+    if (!a) return { error: 'BAD_ACTION' };
+    const s = clone(state);
+    const open = s.table.find((p) => !p.d);
+    if (seat === s.defender) {
+      if (a.type === 'take') {
+        const all = s.table.flatMap((p) => [p.c, p.d]).filter(Boolean);
+        s.hands[seat].push(...all);
+        logEvent(s, { type: 'take', seat, count: all.length });
+        boutEnd(s, true);
+        return { state: s };
+      }
+      if (a.type !== 'cover' || !s.hands[seat].includes(a.card)) return { error: 'NOT_YOUR_CARD' };
+      if (!covers(a.card, open.c, s.trump)) return { error: 'TOO_LOW' };
+      open.d = a.card;
+      s.hands[seat] = without(s.hands[seat], [a.card]);
+      logEvent(s, { type: 'cover', seat, card: a.card });
+      if (!s.table.some((p) => !p.d)) askMore(s);
+      return { state: s };
+    }
+    if (a.type === 'pass') {
+      if (!s.table.length) return { error: 'YOU_LEAD' };
+      s.done.push(seat);
+      logEvent(s, { type: 'pass', seat });
+      askMore(s);
+      return { state: s };
+    }
+    const cards = a.type === 'attack' && Array.isArray(a.cards) ? [...new Set(a.cards)] : [];
+    if (!cards.length || !cards.every((c) => s.hands[seat].includes(c))) return { error: 'NOT_YOUR_CARD' };
+    const ok = s.table.length ? addable(cards, s.table).length === cards.length : cards.every((c) => rankOf(c) === rankOf(cards[0]));
+    if (!ok) return { error: 'NOT_A_PLAY' };
+    if (s.table.length + cards.length > s.most) return { error: 'TOO_MANY' };
+    s.hands[seat] = without(s.hands[seat], cards);
+    s.table.push(...cards.map((c) => ({ c, d: null })));
+    s.done = [];
+    s.turn = s.defender;
+    logEvent(s, { type: 'attack', seat, cards });
+    return { state: s };
+  },
+  auto(s, seat) {
+    const value = (c) => rankOf(c) + (suitOf(c) === s.trump ? 20 : 0);
+    const hand = s.hands[seat].slice().sort((a, b) => value(a) - value(b));
+    if (seat === s.defender) {
+      let rest = hand;
+      let first = null;
+      for (const p of s.table.filter((x) => !x.d)) {
+        const c = rest.find((x) => covers(x, p.c, s.trump));
+        /* the best trumps are kept while there is a stock */
+        if (!c || (s.deck.length > 8 && value(c) >= 32 && s.table.length < 3)) return { type: 'take' };
+        first = first || c;
+        rest = without(rest, [c]);
+      }
+      return { type: 'cover', card: first };
+    }
+    const space = s.most - s.table.length;
+    if (!s.table.length) {
+      const same = hand.filter((c) => rankOf(c) === rankOf(hand[0]) && (c === hand[0] || suitOf(c) !== s.trump));
+      return { type: 'attack', cards: same.slice(0, space) };
+    }
+    const more = addable(hand, s.table).filter((c) => !s.deck.length || (suitOf(c) !== s.trump && rankOf(c) < 13));
+    return more.length ? { type: 'attack', cards: more.slice(0, space) } : { type: 'pass' };
+  },
+  view(state, seat) {
+    const v = hideHands(clone(state), seat);
+    v.deck = state.deck.length;
+    return v;
+  },
+});
+
+/* ---------- President ---------- */
+
+export const PRES_HANDS = 4;
+const SWAP = 2; /* cards the last one gives up, and gets back the worst for */
+
+/* { size, v } of cards that are all of one rank, else null. */
+export const sameRank = (cards) => (cards.length && cards.every((c) => rank2(c) === rank2(cards[0])) ? { size: cards.length, v: rank2(cards[0]) } : null);
+export const outranks = (k, table) => !table || (k.size === table.size && k.v > table.v);
+
+function presidentDeal(s, rng) {
+  s.hands = perSeat(6, s.active, () => []);
+  newDeck(rng).forEach((c, i) => s.hands[s.active[i % s.active.length]].push(c));
+  for (const x of s.active) s.hands[x] = sort2(s.hands[x]);
+  logEvent(s, { type: 'deal', hand: s.hand });
+  if (s.done.length) {
+    const top = s.done[0];
+    const last = s.done[s.done.length - 1];
+    const best = s.hands[last].slice(-SWAP);
+    const worst = s.hands[top].slice(0, SWAP);
+    s.hands[last] = sort2(without(s.hands[last], best).concat(worst));
+    s.hands[top] = sort2(without(s.hands[top], worst).concat(best));
+    s.turn = top;
+    logEvent(s, { type: 'swap', seat: top, from: last });
+  } else s.turn = anySeat(s.active, rng);
+  s.table = null;
+  s.passed = [];
+  s.done = [];
+}
+/* On to whoever may still beat the table; if nobody, its owner (or the next one with cards) leads. */
+function presidentNext(s, seat) {
+  const can = (x) => s.hands[x].length > 0 && !s.passed.includes(x) && x !== s.table.seat;
+  if (s.active.some(can)) {
+    s.turn = nextSeat(s.active, seat, 1, can);
+    return;
+  }
+  const own = s.table.seat;
+  s.turn = s.hands[own].length ? own : nextSeat(s.active, own, 1, holds(s));
+  s.table = null;
+  s.passed = [];
+  logEvent(s, { type: 'clear', seat: s.turn });
+}
+
+export const president = rules({
+  SEATS: 6,
+  MIN_SEATS: 3,
+  BOT_FILL: 4,
+  TURN_SEC: 40,
+  create(opts, rng = Math.random) {
+    const active = seatsOf(opts, 6, 3);
+    const s = { active, pts: perSeat(6, active, () => 0), hand: 1, done: [], w: null, log: [], seq: 0 };
+    presidentDeal(s, rng);
+    return s;
+  },
+  act(state, seat, a, rng = Math.random) {
+    if (state.w) return { error: 'GAME_OVER' };
+    if (seat !== state.turn) return { error: 'NOT_YOUR_TURN' };
+    if (!a) return { error: 'BAD_ACTION' };
+    const s = clone(state);
+    if (a.type === 'pass') {
+      if (!s.table) return { error: 'YOU_LEAD' };
+      s.passed.push(seat);
+      logEvent(s, { type: 'pass', seat });
+      presidentNext(s, seat);
+      return { state: s };
+    }
+    const cards = a.type === 'play' && Array.isArray(a.cards) ? [...new Set(a.cards)] : [];
+    if (!cards.length || !cards.every((c) => s.hands[seat].includes(c))) return { error: 'NOT_YOUR_CARD' };
+    const k = sameRank(cards);
+    if (!k) return { error: 'NOT_A_PLAY' };
+    if (!outranks(k, s.table)) return { error: 'TOO_LOW' };
+    s.hands[seat] = without(s.hands[seat], cards);
+    s.table = { seat, cards: sort2(cards), ...k };
+    logEvent(s, { type: 'play', seat, cards: s.table.cards });
+    if (!s.hands[seat].length) {
+      s.done.push(seat);
+      logEvent(s, { type: 'out', seat, place: s.done.length });
+      const left = s.active.filter(holds(s));
+      if (left.length === 1) {
+        s.done.push(left[0]);
+        const add = perSeat(6, s.active, (x) => s.active.length - 1 - s.done.indexOf(x));
+        for (const x of s.active) s.pts[x] += add[x];
+        logEvent(s, { type: 'hand', add, done: s.done.slice() });
+        if (s.hand >= PRES_HANDS) {
+          s.w = leaders(s.pts, s.active);
+          s.turn = -1;
+          s.table = null;
+          return { state: s };
+        }
+        s.hand += 1;
+        presidentDeal(s, rng);
+        return { state: s };
+      }
+    }
+    presidentNext(s, seat);
+    return { state: s };
+  },
+  auto(s, seat) {
+    const hand = sort2(s.hands[seat]);
+    const sets = [...new Set(hand.map(rank2))].map((r) => hand.filter((c) => rank2(c) === r));
+    if (!s.table) return { type: 'play', cards: sets[0] };
+    const can = sets.filter((g) => g.length >= s.table.size && rank2(g[0]) > s.table.v);
+    /* whole sets first: a pair is broken up only when nothing else goes */
+    const g = can.find((x) => x.length === s.table.size) || can[0];
+    const late = hand.length <= 6 || s.active.some((x) => x !== seat && s.hands[x].length && s.hands[x].length <= 3);
+    if (!g || (!late && (rank2(g[0]) >= 15 || (g.length > s.table.size && rank2(g[0]) >= 13)))) return { type: 'pass' };
+    return { type: 'play', cards: g.slice(0, s.table.size) };
+  },
+  view: (state, seat) => hideHands(clone(state), seat),
+});
+
+/* ---------- Sevens ---------- */
+
+export const SEVENS_HANDS = 3;
+const aceLow = (c) => (rankOf(c) === 14 ? 1 : rankOf(c));
+
+function sevensLegal(s, seat) {
+  const hand = s.hands[seat] || [];
+  if (Object.values(s.rows).every((r) => !r)) return hand.filter((c) => c === 'D7');
+  return hand.filter((c) => {
+    const row = s.rows[suitOf(c)];
+    const r = aceLow(c);
+    return row ? r === row[0] - 1 || r === row[1] + 1 : r === 7;
+  });
+}
+function sevensDeal(s, rng) {
+  s.hands = perSeat(6, s.active, () => []);
+  /* who gets a card more changes from hand to hand */
+  newDeck(rng).forEach((c, i) => s.hands[s.active[(i + s.hand) % s.active.length]].push(c));
+  s.rows = { S: null, H: null, C: null, D: null };
+  s.turn = s.active.find((x) => s.hands[x].includes('D7'));
+  logEvent(s, { type: 'deal', hand: s.hand, seat: s.turn });
+}
+
+export const sevens = rules({
+  SEATS: 6,
+  MIN_SEATS: 3,
+  BOT_FILL: 4,
+  TURN_SEC: 30,
+  legal: sevensLegal,
+  create(opts, rng = Math.random) {
+    const active = seatsOf(opts, 6, 3);
+    const s = { active, pts: perSeat(6, active, () => 0), hand: 1, w: null, log: [], seq: 0 };
+    sevensDeal(s, rng);
+    return s;
+  },
+  act(state, seat, a, rng = Math.random) {
+    if (state.w) return { error: 'GAME_OVER' };
+    if (seat !== state.turn) return { error: 'NOT_YOUR_TURN' };
+    if (!a || a.type !== 'play' || !state.hands[seat].includes(a.card)) return { error: 'NOT_YOUR_CARD' };
+    if (!sevensLegal(state, seat).includes(a.card)) return { error: 'NOT_NOW' };
+    const s = clone(state);
+    const suit = suitOf(a.card);
+    const r = aceLow(a.card);
+    const row = s.rows[suit] || [7, 7];
+    s.rows[suit] = [Math.min(row[0], r), Math.max(row[1], r)];
+    s.hands[seat] = without(s.hands[seat], [a.card]);
+    logEvent(s, { type: 'play', seat, card: a.card });
+    if (!s.hands[seat].length) {
+      const add = perSeat(6, s.active, (x) => s.hands[x].length);
+      for (const x of s.active) s.pts[x] += add[x];
+      logEvent(s, { type: 'hand', seat, add });
+      if (s.hand >= SEVENS_HANDS) {
+        s.w = leaders(s.pts, s.active, true);
+        s.turn = -1;
+        return { state: s };
+      }
+      s.hand += 1;
+      sevensDeal(s, rng);
+      return { state: s };
+    }
+    /* somebody always has the next card of an open suit, or a seven */
+    let x = nextSeat(s.active, seat);
+    while (!sevensLegal(s, x).length) {
+      logEvent(s, { type: 'pass', seat: x });
+      x = nextSeat(s.active, x);
+    }
+    s.turn = x;
+    return { state: s };
+  },
+  auto(s, seat) {
+    const hand = s.hands[seat];
+    /* good: it opens the way for my own cards; bad: only for the others' */
+    const gain = (c) => {
+      const r = aceLow(c);
+      const own = hand.filter((x) => x !== c && suitOf(x) === suitOf(c) && (r === 7 || (r < 7 ? aceLow(x) < r : aceLow(x) > r)));
+      const helps = r === 7 ? 12 : r < 7 ? r - 1 : 13 - r;
+      return own.reduce((n, x) => n + Math.abs(aceLow(x) - 7), 0) - (helps - own.length) * 0.8;
+    };
+    return { type: 'play', card: sevensLegal(s, seat).sort((a, b) => gain(b) - gain(a))[0] };
+  },
+  view: (state, seat) => hideHands(clone(state), seat),
 });
