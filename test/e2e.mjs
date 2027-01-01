@@ -12,7 +12,7 @@ import * as hokmRules from '../tgcloud/lib/games/hokm.js';
 import { playSolo } from './solo-bots.mjs';
 import * as fusionRules from '../tgcloud/lib/games/fusion.js';
 import * as chessRules from '../tgcloud/lib/games/chess.js';
-import * as dotsRules from '../tgcloud/lib/games/dots.js';
+import * as duels from '../tgcloud/lib/games/duels.js';
 import * as ludoRules from '../tgcloud/lib/games/ludo.js';
 import * as reversiRules from '../tgcloud/lib/games/reversi.js';
 
@@ -42,7 +42,7 @@ const { HUB_CHAT } = await import('../tgcloud/lib/mother.js');
 /** A post in the mother bot's hub channel (lib/mother.js): not in a handler's trace, kept out of its calls. */
 const isHub = (c) => Number(c.params && c.params.chat_id) === HUB_CHAT;
 const E = {};
-for (const e of ['boot', 'setLanguage', 'checkJoin', 'createRoom', 'joinRoom', 'getState', 'move', 'roomAction', 'leaderboard', 'profile', 'codeword', 'fusion', 'broadcastTick', 'prepareInvite', 'chat']) {
+for (const e of ['boot', 'setLanguage', 'checkJoin', 'createRoom', 'joinRoom', 'getState', 'move', 'roomAction', 'leaderboard', 'profile', 'codeword', 'fusion', 'broadcastTick', 'prepareInvite', 'chat', 'social']) {
   E[e] = (await import(`../tgcloud/endpoints/${e}.js`)).default;
 }
 
@@ -664,7 +664,7 @@ await scenario('rock paper scissors: both choose at once, a choice stays hidden 
 });
 
 await scenario('reversi and dots & boxes: a full game against the bot through the endpoints', async () => {
-  for (const [game, rules] of [['reversi', reversiRules], ['dots', dotsRules]]) {
+  for (const [game, rules] of [['reversi', reversiRules], ['dots', duels.dots]]) {
     const r = ok(await api('createRoom', U.eve, { game }));
     let s = ok(await api('roomAction', U.eve, { room: r.id, action: 'bots' }));
     for (let i = 0; i < 80 && s.status === 'playing'; i += 1) {
@@ -696,7 +696,7 @@ function assertSecret(game, full, view, seat) {
 await scenario('the eight games of the second wave: two people play each to its end through the endpoints; nothing hidden is ever sent; the result counts', async () => {
   const users = { 0: U.ali, 1: U.bea };
   for (const game of ['haft', 'checkers', 'domino', 'sea', 'four', 'mancala', 'yacht', 'mines']) {
-    const rules = await import(`../tgcloud/lib/games/${game}.js`);
+    const rules = duels[game] || await import(`../tgcloud/lib/games/${game}.js`);
     const before = [stat(U.ali, game), stat(U.bea, game)].map((x) => (x ? x.played : 0));
     const r = ok(await api('createRoom', U.ali, { game }));
     let s = ok(await api('joinRoom', U.bea, { room: r.id, game }));
@@ -728,7 +728,7 @@ await scenario('the eight games of the second wave: two people play each to its 
 
 await scenario('the new games against bots, and a silent player: the timer moves for them', async () => {
   for (const game of ['haft', 'checkers', 'domino', 'sea', 'four', 'mancala', 'yacht', 'mines']) {
-    const rules = await import(`../tgcloud/lib/games/${game}.js`);
+    const rules = duels[game] || await import(`../tgcloud/lib/games/${game}.js`);
     const r = ok(await api('createRoom', U.eve, { game }));
     let s = ok(await api('roomAction', U.eve, { room: r.id, action: 'bots' }));
     for (let i = 0; i < 400 && s.status === 'playing'; i += 1) {
@@ -1082,6 +1082,223 @@ await scenario('mother hub: posts from other channels, from other bots or withou
   assert.deepEqual(rawDatabase().prepare('SELECT key, value FROM mother_hub ORDER BY key').all(), before);
   assert.deepEqual(hubDocs(from), []);
   assert.doesNotMatch(sent(await dm(U.bea, '/start'))[0].params.text, /^🔧/);
+});
+
+// ---------- people: ratings, friends, groups, tournaments, coins, blocking ----------
+
+const soc = (u, what, input = {}) => api('social', u, { do: what, ...input });
+const pg = {};
+rawDatabase().prepare("INSERT INTO settings (key, value) VALUES ('join', '0') ON CONFLICT(key) DO UPDATE SET value = '0'").run();
+
+await scenario('ranked: only real people, a duel moves the rating of the month; the same two count five times a day; the season ends with an honour', async () => {
+  assert.equal((await api('createRoom', U.ali, { game: 'rps', match: true, ranked: true })).code, 'BAD_OPTS');
+  const a = ok(await api('createRoom', U.ali, { game: 'ttt', match: true, ranked: true }));
+  for (let i = 0; i < 10; i += 1) { tick(4); ok(await api('getState', U.ali, { room: a.id, since: -1 })); }
+  assert.equal(ok(await api('getState', U.ali, { room: a.id, since: -1 })).status, 'waiting', 'nobody stands in');
+  const b = ok(await api('createRoom', U.bea, { game: 'ttt', match: true, ranked: true }));
+  assert.equal(b.id, a.id);
+  const end = ok(await api('roomAction', U.bea, { room: a.id, action: 'leave' }));
+  assert.equal(end.gain.rating, -16);
+  const mineNow = ok(await api('getState', U.ali, { room: a.id, since: -1 }));
+  assert.equal(mineNow.gain.rating, 16);
+  assert.ok(mineNow.gain.coins > end.gain.coins);
+  const top = ok(await api('leaderboard', U.bea, { game: 'ttt', scope: 'season' }));
+  assert.deepEqual(top.top.map((r) => r.score), [1016, 984]);
+  assert.equal(top.rank, 2);
+  assert.ok(top.left > 0 && top.left < 32 * 86400);
+  assert.ok(!JSON.stringify(top).includes(String(U.ali.id)), 'no Telegram ids');
+  for (let i = 0; i < 6; i += 1) {
+    const r = ok(await api('createRoom', U.ali, { game: 'ttt', match: true, ranked: true }));
+    ok(await api('createRoom', U.bea, { game: 'ttt', match: true, ranked: true }));
+    const e = ok(await api('roomAction', U.bea, { room: r.id, action: 'leave' }));
+    assert.equal(e.gain.rating === 0 || Object.is(e.gain.rating, -0), i >= 4, `game ${i + 2}`);
+  }
+  const was = clock;
+  const d = new Date(clock);
+  const month = d.getUTCFullYear() * 100 + d.getUTCMonth() + 1;
+  clock = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 2);
+  const me = ok(await soc(U.ali, 'me'));
+  assert.deepEqual(me.won, [{ s: month, g: 'ttt', r: 1 }]);
+  assert.ok(me.badges.find((x) => x.id === 'season').n >= 1);
+  assert.deepEqual(ok(await soc(U.ali, 'me')).won, [], 'once');
+  assert.equal(ok(await api('leaderboard', U.ali, { game: 'ttt', scope: 'season' })).top.length, 0, 'a new season starts empty');
+  clock = was;
+});
+
+await scenario('friends: asked and accepted by code, chat between the two, an invitation to a room also from the bot', async () => {
+  for (const k of ['ali', 'bea', 'dan', 'eve', 'ivan']) pg[k] = ok(await soc(U[k], 'me'));
+  assert.match(pg.ali.code, /^[A-Z2-9]{8}$/);
+  assert.equal((await soc(U.ali, 'read', { ch: `d:${pg.dan.code}` })).code, 'NOT_FRIENDS');
+  assert.equal(ok(await soc(U.ali, 'friend', { code: pg.dan.code })).bond, 'asked');
+  assert.equal(ok(await soc(U.dan, 'friends')).asks[0].code, pg.ali.code);
+  assert.equal(ok(await soc(U.dan, 'player', { code: pg.ali.code })).bond, 'asks');
+  assert.equal(ok(await soc(U.dan, 'friend', { code: pg.ali.code })).bond, 'friends');
+  ok(await soc(U.dan, 'say', { ch: `d:${pg.ali.code}`, text: 'hello' }));
+  const r = ok(await api('createRoom', U.dan, { game: 'ttt' }));
+  await dm(U.ali, '/start');
+  const before = mock.state.calls.length;
+  ok(await soc(U.dan, 'invite', { code: pg.ali.code, room: r.id }));
+  const msgs = mock.state.calls.slice(before).filter((c) => c.method === 'sendMessage' && c.params.chat_id === U.ali.id);
+  assert.equal(msgs.length, 1);
+  assert.ok(buttonOf(msgs[0]).web_app.url.endsWith(`sp=t_${r.id}`));
+  const chat = ok(await soc(U.ali, 'read', { ch: `d:${pg.dan.code}` })).chat;
+  assert.deepEqual(chat.map((m) => [m.text, m.phrase, m.me]), [['hello', -1, false], [`t_${r.id}`, -2, false]]);
+  const f = ok(await soc(U.ali, 'friends'));
+  assert.equal(f.friends[0].code, pg.dan.code);
+  assert.equal(f.friends[0].online, true);
+  assert.equal(f.friends[0].room, `t_${r.id}`);
+  assert.equal(f.heads[`d:${pg.dan.code}`].phrase, -2);
+  ok(await soc(U.dan, 'online', { on: false }));
+  assert.equal(ok(await soc(U.ali, 'friends')).friends[0].online, false);
+  ok(await soc(U.dan, 'online', { on: true }));
+  ok(await api('roomAction', U.dan, { room: r.id, action: 'leave' }));
+});
+
+await scenario('blocking: no messages, no common rooms, no matches; reports silence in the public chat and reach the owner', async () => {
+  ok(await soc(U.ali, 'say', { ch: 'l', text: 'salam' }));
+  assert.equal((await soc(U.ali, 'say', { ch: 'l', text: 'come to t.me/x' })).code, 'NO_LINKS');
+  assert.equal((await soc(U.ali, 'say', { ch: 'l', text: '0912 345 67 89' })).code, 'NO_LINKS');
+  assert.equal((await soc(U.ali, 'say', { ch: 'l', text: 'salam' })).code, 'SLOW_DOWN');
+  ok(await soc(U.dan, 'say', { ch: 'l', text: 'rude words' }));
+  ok(await soc(U.eve, 'block', { code: pg.dan.code }));
+  assert.ok(!ok(await soc(U.eve, 'read', { ch: 'l' })).chat.some((m) => m.text === 'rude words'));
+  assert.ok(ok(await soc(U.bea, 'read', { ch: 'l' })).chat.every((m) => m.text !== 'rude words'), 'another language has its own chat');
+  const r = ok(await api('createRoom', U.eve, { game: 'ttt' }));
+  assert.equal((await api('joinRoom', U.dan, { room: r.id, game: 'ttt' })).code, 'BLOCKED');
+  const m = ok(await api('createRoom', U.eve, { game: 'ttt', match: true }));
+  assert.notEqual(ok(await api('createRoom', U.dan, { game: 'ttt', match: true })).id, m.id);
+  assert.equal((await soc(U.dan, 'friend', { code: pg.eve.code })).code, 'BLOCKED');
+  assert.equal(ok(await soc(U.eve, 'blocks')).list[0].code, pg.dan.code);
+  for (const u of [U.eve, U.ali, U.ivan]) ok(await soc(u, 'report', { code: pg.dan.code, reason: 'rude' }));
+  assert.equal((await soc(U.dan, 'say', { ch: 'l', text: 'hm' })).code, 'MUTED');
+  const s = sent(await dm(U.owner, '/admin'))[0];
+  const shown = await press(U.owner, 'ad:rp', s.result.result.message_id);
+  const text = mock.get(U.owner.id, s.result.result.message_id).plain;
+  assert.match(text, /Dan <b>/);
+  assert.match(text, /rude words/);
+  await press(U.owner, `ad:rn:${U.dan.id}`, s.result.result.message_id);
+  ok(await soc(U.dan, 'say', { ch: 'l', text: 'sorry' }));
+  assert.ok(shown.calls.length);
+  ok(await soc(U.eve, 'block', { code: pg.dan.code, on: false }));
+});
+
+await scenario('coins: the gift of the day grows, quests pay once, looks are bought, worn and given; never more than there is', async () => {
+  const d = ok(await soc(U.ivan, 'daily'));
+  assert.equal(d.coins, 10);
+  assert.equal(ok(await soc(U.ivan, 'daily')).coins, 0);
+  const was = clock;
+  tick(86400);
+  assert.equal(ok(await soc(U.ivan, 'daily')).coins, 15);
+  tick(3 * 86400);
+  assert.equal(ok(await soc(U.ivan, 'daily')).coins, 10, 'a missed day starts again');
+  clock = was;
+  rawDatabase().prepare('UPDATE profiles SET coins = 100, daily = ? WHERE user_id = ?').run('{}', U.ivan.id);
+  assert.equal((await soc(U.ivan, 'wear', { slot: 'face', id: 'cat' })).code, undefined);
+  assert.equal((await soc(U.ivan, 'wear', { slot: 'face', id: 'owl' })).code, undefined);
+  assert.equal((await soc(U.ivan, 'wear', { slot: 'face', id: 'tiger' })).code, 'NOT_YOURS');
+  assert.equal(ok(await soc(U.ivan, 'buy', { id: 'tiger' })).coins, 40);
+  assert.equal((await soc(U.ivan, 'buy', { id: 'tiger' })).code, 'HAVE_IT');
+  assert.equal((await soc(U.ivan, 'buy', { id: 'lion' })).code, 'NO_COINS');
+  assert.equal(ok(await soc(U.ivan, 'wear', { slot: 'face', id: 'tiger' })).look.face, 'tiger');
+  assert.equal((await soc(U.ivan, 'gift', { code: pg.ali.code, id: 'silver' })).code, 'NOT_FRIENDS');
+  ok(await soc(U.ivan, 'friend', { code: pg.ali.code }));
+  ok(await soc(U.ali, 'friend', { code: pg.ivan.code }));
+  assert.equal(ok(await soc(U.ivan, 'gift', { code: pg.ali.code, id: 'silver' })).coins, 0);
+  assert.ok(ok(await soc(U.ali, 'me')).items.includes('silver'));
+  const quests = ok(await soc(U.ivan, 'me')).daily.quests;
+  assert.equal(quests.length, 3);
+  assert.equal(ok(await soc(U.ivan, 'quest', { id: quests[0].id })).coins, 0, 'not done yet');
+  const day = Math.floor(clock / 86400000);
+  rawDatabase().prepare('UPDATE profiles SET daily = ? WHERE user_id = ?').run(JSON.stringify({ day, n: { [quests[0].id]: 9 }, got: [] }), U.ivan.id);
+  assert.equal(ok(await soc(U.ivan, 'quest', { id: quests[0].id })).coins, quests[0].coins);
+  assert.equal(ok(await soc(U.ivan, 'quest', { id: quests[0].id })).coins, 0, 'once');
+  assert.equal((await soc(U.ivan, 'name', { name: 'see t.me/me' })).code, 'BAD_NAME');
+  ok(await soc(U.ivan, 'name', { name: '  Ваня 7 ' }));
+  const r = ok(await api('createRoom', U.ivan, { game: 'ttt' }));
+  assert.equal(r.seats[0].name, 'Ваня 7');
+  assert.equal(r.seats[0].look.face, 'tiger');
+  ok(await api('roomAction', U.ivan, { room: r.id, action: 'leave' }));
+});
+
+await scenario('groups: made, found, joined, a chat of their own; the owner puts someone out; the last one closes it', async () => {
+  const { id } = ok(await soc(U.ali, 'clubNew', { name: 'شطرنج بازها', icon: '♟' }));
+  assert.ok(ok(await soc(U.bea, 'clubs')).list.some((c) => c.id === id));
+  assert.equal((await soc(U.bea, 'read', { ch: `g:${id}` })).code, 'BAD_CHAT');
+  ok(await soc(U.bea, 'clubJoin', { id }));
+  ok(await soc(U.bea, 'say', { ch: `g:${id}`, text: 'salut' }));
+  assert.equal(ok(await soc(U.ali, 'read', { ch: `g:${id}` })).chat[0].text, 'salut');
+  assert.equal(ok(await soc(U.ali, 'club', { id })).people.length, 2);
+  assert.equal((await soc(U.bea, 'clubLeave', { id, code: pg.ali.code })).code, 'NOT_CREATOR');
+  ok(await soc(U.ali, 'clubLeave', { id, code: pg.bea.code }));
+  assert.equal((await soc(U.bea, 'club', { id })).code, 'NO_CLUB');
+  ok(await soc(U.ali, 'clubLeave', { id }));
+  assert.equal(row('SELECT count(*) AS n FROM clubs').n, 0);
+});
+
+await scenario('a voice room: starts with one, others come and go, it is listed, and closes when the last one is gone', async () => {
+  const r = ok(await api('createRoom', U.ali, { game: 'talk', open: true }));
+  assert.equal(r.status, 'playing');
+  assert.equal(r.opts.voice, true);
+  assert.equal(ok(await soc(U.bea, 'talks')).list[0].id, r.id);
+  const b = ok(await api('joinRoom', U.bea, { room: r.id, game: 'talk' }));
+  assert.equal(b.you, 1);
+  ok(await api('chat', U.bea, { room: r.id, signal: { to: 0, body: 'hi' } }));
+  ok(await api('move', U.bea, { room: r.id, ver: b.ver, action: { type: 'smile', i: 2 } }));
+  ok(await api('roomAction', U.bea, { room: r.id, action: 'leave' }));
+  tick(5);
+  assert.equal(ok(await api('getState', U.ali, { room: r.id, since: -1 })).seats.filter(Boolean).length, 1);
+  tick(40);
+  assert.equal(ok(await api('getState', U.bea, { room: r.id, since: -1 })).status, 'expired');
+  assert.equal(ok(await soc(U.bea, 'talks')).list.length, 0);
+});
+
+await scenario('tournament: four enter, two matches that only the players can sit in, a final, a prize; who does not come is out', async () => {
+  const c = ok(await soc(U.ali, 'cupNew', { game: 'ttt', size: 4 }));
+  ok(await soc(U.bea, 'cupIn', { id: c.id }));
+  ok(await soc(U.bea, 'cupIn', { id: c.id, in: false }));
+  for (const u of [U.bea, U.dan]) ok(await soc(u, 'cupIn', { id: c.id }));
+  assert.equal(ok(await soc(U.eve, 'cups')).list.find((x) => x.id === c.id).n, 3);
+  const full = ok(await soc(U.eve, 'cupIn', { id: c.id }));
+  assert.equal(full.status, 'playing');
+  assert.equal((await soc(U.ivan, 'cupIn', { id: c.id })).code, 'CUP_BEGUN');
+  const four = [U.ali, U.bea, U.dan, U.eve];
+  const byRoom = {};
+  for (const u of four) { const v = ok(await soc(u, 'cup', { id: c.id })); (byRoom[v.play] ||= []).push(u); }
+  const rooms = Object.entries(byRoom);
+  assert.deepEqual(rooms.map(([, p]) => p.length), [2, 2]);
+  assert.equal(ok(await api('joinRoom', U.ivan, { room: rooms[0][0], game: 'ttt' })).you, -1);
+  assert.equal((await api('roomAction', rooms[0][1][0], { room: rooms[0][0], action: 'bots' })).code !== undefined, true);
+  /* one match is played, in the other only one comes */
+  for (const u of rooms[0][1]) ok(await api('joinRoom', u, { room: rooms[0][0], game: 'ttt' }));
+  ok(await api('roomAction', rooms[0][1][0], { room: rooms[0][0], action: 'leave' }));
+  ok(await api('joinRoom', rooms[1][1][0], { room: rooms[1][0], game: 'ttt' }));
+  assert.equal(ok(await soc(U.ali, 'cup', { id: c.id })).tree.length, 1);
+  tick(601);
+  const fin = ok(await soc(U.ali, 'cup', { id: c.id }));
+  assert.equal(fin.tree.length, 2);
+  const two = [rooms[0][1][1], rooms[1][1][0]];
+  const last = ok(await soc(two[0], 'cup', { id: c.id })).play;
+  assert.equal(ok(await soc(two[1], 'cup', { id: c.id })).play, last);
+  for (const u of two) ok(await api('joinRoom', u, { room: last, game: 'ttt' }));
+  const coins = ok(await soc(two[0], 'me')).coins;
+  ok(await api('roomAction', two[1], { room: last, action: 'leave' }));
+  const done = ok(await soc(U.ali, 'cup', { id: c.id }));
+  assert.equal(done.status, 'done');
+  const winner = ok(await soc(two[0], 'me'));
+  assert.ok(winner.coins >= coins + 60);
+  assert.ok(winner.badges.find((x) => x.id === 'cup').n === 1);
+});
+
+await scenario('the host sends someone out of the lobby; news from the owner', async () => {
+  const r = ok(await api('createRoom', U.ali, { game: 'ludo' }));
+  ok(await api('joinRoom', U.eve, { room: r.id, game: 'ludo' }));
+  assert.equal((await api('roomAction', U.eve, { room: r.id, action: 'out', seat: 0 })).code, 'NOT_CREATOR');
+  ok(await api('roomAction', U.ali, { room: r.id, action: 'out', seat: 1 }));
+  assert.equal((await api('joinRoom', U.eve, { room: r.id, game: 'ludo' })).code, 'PUT_OUT');
+  const s = sent(await dm(U.owner, '/admin'))[0];
+  await press(U.owner, 'ad:nw', s.result.result.message_id);
+  await dm(U.owner, 'New games are here');
+  assert.equal(ok(await soc(U.eve, 'news')).news.text, 'New games are here');
 });
 
 await scenario('every refused Bot API call was an expected one; no unexpected console.error', async () => {

@@ -1,11 +1,12 @@
 // Settings: language (saved on the server, used by the bot too), vibration (this device, in Telegram) and
 // the Google account (on the own server).
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { LANGS, t as tr } from '../../tgcloud/lib/i18n/index.js';
 import { useApp } from '../ctx';
 import { lang, t } from '../i18n';
 import { haptic, hapticsEnabled, onSite, setHaptics } from '../tg';
-import { Icon, toast } from '../ui';
+import { loadMine, mine, type Person, PersonRow, social } from '../social';
+import { Button, Icon, Spinner, toast } from '../ui';
 import { errorText } from '../useRoom';
 
 const FLAGS: Record<string, string> = { en: '🇬🇧', fr: '🇫🇷', ru: '🇷🇺', fa: '🇮🇷' };
@@ -14,6 +15,8 @@ export function Settings() {
   const { setLanguage, account, signOut } = useApp();
   const [vib, setVib] = useState(hapticsEnabled());
   const [busy, setBusy] = useState(false);
+  const page = mine.use();
+  const [blocks, setBlocks] = useState(false);
 
   async function pick(l: string) {
     if (l === lang() || busy) return;
@@ -53,6 +56,16 @@ export function Settings() {
           </button>
         ))}
       </div>
+      <div class="section-title">{t('so_privacy')}</div>
+      <div class="card list">
+        <button class="list-item option" disabled={!page} onClick={async () => { if (page && (await social('online', { on: !page.showOnline }))) { haptic.medium(); loadMine(); } }}>
+          <span class="flag">🟢</span>
+          <span class="spacer">{t('so_show_online')}</span>
+          <span class={`switch${page?.showOnline ? ' on' : ''}`}><i /></span>
+        </button>
+        <button class="list-item option" onClick={() => { haptic.tap(); setBlocks(true); }}><span class="flag">🚫</span><span class="spacer">{t('so_block_list')}</span></button>
+      </div>
+      {blocks && <Blocks onClose={() => setBlocks(false)} />}
       {account && (
         <>
           <div class="section-title">{t('st_account')}</div>
@@ -86,6 +99,23 @@ export function Settings() {
         </button>
       </div>}
       <p class="hint center" style={{ marginTop: '22px' }}>{t('app_name')} · {t(account ? 'st_about_site' : 'st_about')}{onSite && <> · <a href={`/privacy?lang=${lang()}`}>{t('login_privacy_page')}</a></>}</p>
+    </div>
+  );
+}
+
+function Blocks({ onClose }: { onClose: () => void }) {
+  const [list, setList] = useState<Person[] | null>(null);
+  const load = () => social<{ list: Person[] }>('blocks').then((r) => setList(r ? r.list : []));
+  useEffect(() => { load(); }, []);
+  return (
+    <div class="overlay" onClick={onClose}>
+      <div class="sheet" role="dialog" onClick={(e) => e.stopPropagation()}>
+        <div class="stack">
+          <h2>{t('so_block_list')}</h2>
+          <div class="list scroll">{!list ? <div class="center-pad"><Spinner /></div> : list.length ? list.map((p) => <PersonRow key={p.code} p={p}><Button small kind="secondary" onClick={async () => { if (await social('block', { code: p.code, on: false })) load(); }}>{t('so_unblock')}</Button></PersonRow>) : <p class="hint center">{t('so_block_none')}</p>}</div>
+          <Button kind="ghost" block onClick={onClose}>{t('close')}</Button>
+        </div>
+      </div>
     </div>
   );
 }

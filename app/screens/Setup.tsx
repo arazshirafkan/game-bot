@@ -1,7 +1,7 @@
 // What is chosen before a game: how many play, with or without voice, the chat open or closed; then look for
 // players (only people who chose the same number and the same voice meet), or open a room for friends.
 import { useState } from 'preact/hooks';
-import { GAME_SEATS } from '../../tgcloud/lib/config.js';
+import { GAME_SEATS, RANKED_GAMES } from '../../tgcloud/lib/config.js';
 import { seatsText, useApp } from '../ctx';
 import { n, t } from '../i18n';
 import { call, haptic } from '../tg';
@@ -39,11 +39,11 @@ export function Setup({ game, onClose }: { game: string; onClose: () => void }) 
   const [chat, setChat] = useState(prefs().chat);
   const [busy, setBusy] = useState(false);
   const sizes = sizesOf(game);
-  async function play(match: boolean) {
+  async function play(match: boolean, ranked = false) {
     savePrefs({ voice, chat, size: { ...prefs().size, [game]: size } });
     setBusy(true);
     try {
-      const r = await call('createRoom', { game, size, voice, match });
+      const r = await call('createRoom', { game, size, voice, match, ranked });
       onClose();
       go({ name: 'room', game, room: r.id });
     } catch (e) {
@@ -68,6 +68,7 @@ export function Setup({ game, onClose }: { game: string; onClose: () => void }) 
         <div class="choice" data-c="chat"><span><Icon name="chat" size={18} />{t('setup_chat')}</span><Segmented value={chat ? 1 : 0} options={onOff()} onChange={(v) => setChat(!!v)} /></div>
         <div class="stack">
           <Button block disabled={busy} onClick={() => play(true)}><Icon name="search" size={18} />{t('setup_find')}</Button>
+          {RANKED_GAMES.includes(game) && <Button kind="secondary" block disabled={busy} onClick={() => play(true, true)} class="ranked"><Icon name="trophy" size={18} />{t('rank_find')}</Button>}
           <Button kind="secondary" block disabled={busy} onClick={() => play(false)}><Icon name="users" size={18} />{t('setup_friends')}</Button>
         </div>
       </div>

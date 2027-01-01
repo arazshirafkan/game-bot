@@ -5,28 +5,38 @@
  * chat messages after the one the player has (`chat`: its id).
  */
 import { lastSignal, messagesAfter, signalsAfter } from './chat.js';
-import { ROOM_GAMES, VOICE_SERVERS } from './config.js';
+import { ROOM_GAMES, TALK_ROOM, VOICE_SERVERS } from './config.js';
 import { fail } from './endpoint.js';
 import { t } from './i18n/index.js';
 import { updateInvite } from './invite.js';
 import { article } from './inline.js';
 import { botInfo, gameLink, openButton, payloadFor } from './links.js';
+import { cupGameOver } from './clubs.js';
+import { asSeat, blocked, setRoom, strangersOf } from './social.js';
 import { getUser } from './store.js';
 import { esc, send, tryCall } from './tg.js';
 import { actionChange, ensureRoom, joinChange, loadRoom, matchRooms, moveChange, mutate, newRoomId, roomOpts, RoomError, seatOf, tickChange, validRoomId, view } from './rooms.js';
 
 async function after(env, res) {
   if (res.started || res.finished || res.expired) await updateInvite(env.tg, res.room);
+  if (res.finished && res.room.opts.cup) await cupGameOver(res.room, env);
 }
+
+const isRoomGame = (game) => ROOM_GAMES.includes(game) || game === TALK_ROOM;
 
 /*
  * Takes a seat in the room of someone who looks for the same kind of game: the room, or null if there is none.
  * `before`: only rooms older than this one of mine, so that two who search at the same moment don't swap rooms.
  */
 async function findMatch(game, opts, env, before = null) {
-  for (const r of await matchRooms(game, opts, env.now)) {
+  const found = await matchRooms(game, opts, env.now);
+  if (!found.length) return null;
+  const strangers = await strangersOf(env.user.user_id);
+  const who = await asSeat(env.from, env.user.user_id);
+  for (const r of found) {
+    if (r.people.some((id) => strangers.has(id))) continue;
     if (before && !(r.createdAt < before.createdAt || (r.createdAt === before.createdAt && r.id < before.id))) break;
-    const res = await mutate(r.id, joinChange(env.from, env.chat, Math.random, env.now)).catch((err) => {
+    const res = await mutate(r.id, joinChange(who, env.chat, Math.random, env.now)).catch((err) => {
       if (err instanceof RoomError) return null; /* gone or too busy: the next one */
       throw err;
     });
@@ -35,15 +45,19 @@ async function findMatch(game, opts, env, before = null) {
   return null;
 }
 
-/* input: { game, size, voice, match }. `match`: play with whoever looks for the same; without it: a room for friends. */
+/* input: { game, size, voice, match, ranked }. `match`: play with whoever looks for the same; without it: a room for friends. */
 export async function createRoom(input, env) {
-  if (!ROOM_GAMES.includes(input.game)) throw fail('BAD_GAME');
+  if (!isRoomGame(input.game)) throw fail('BAD_GAME');
   const opts = roomOpts(input.game, input);
   const found = opts.match ? await findMatch(input.game, opts, env) : null;
-  if (found) return view(found, env.user.user_id, env.now);
+  if (found) {
+    await setRoom(env.user.user_id, payloadFor(found.game, found.id));
+    return view(found, env.user.user_id, env.now);
+  }
   const id = newRoomId();
   await ensureRoom({ id, game: input.game, creator: env.user.user_id, chat: opts.match ? null : env.chat, lang: env.user.lang, opts });
-  const res = await mutate(id, joinChange(env.from, opts.match ? null : env.chat, Math.random, env.now));
+  const res = await mutate(id, joinChange(await asSeat(env.from, env.user.user_id), opts.match ? null : env.chat, Math.random, env.now));
+  await setRoom(env.user.user_id, payloadFor(res.room.game, id));
   return view(res.room, env.user.user_id, env.now);
 }
 
@@ -69,10 +83,13 @@ async function pingAbsent(env, room, out) {
 }
 
 export async function joinRoom(input, env) {
-  if (!ROOM_GAMES.includes(input.game) || !validRoomId(input.room)) throw fail('BAD_ROOM');
-  await ensureRoom({ id: input.room, game: input.game, chat: env.chat, lang: env.user.lang });
+  if (!isRoomGame(input.game) || !validRoomId(input.room)) throw fail('BAD_ROOM');
+  const me = env.user.user_id;
+  const room = await ensureRoom({ id: input.room, game: input.game, chat: env.chat, lang: env.user.lang });
+  if (seatOf(room, me) < 0 && room.creator && !room.opts.match && await blocked(me, room.creator)) throw fail('BLOCKED');
   const out = {};
-  const res = await mutate(input.room, joinChange(env.from, env.chat, Math.random, env.now, out));
+  const res = await mutate(input.room, joinChange(await asSeat(env.from, me), env.chat, Math.random, env.now, out));
+  if (seatOf(res.room, me) >= 0) await setRoom(me, payloadFor(res.room.game, res.room.id));
   await after(env, res);
   if (res.changed && out.ping) await pingAbsent(env, res.room, out);
   return view(res.room, env.user.user_id, env.now);

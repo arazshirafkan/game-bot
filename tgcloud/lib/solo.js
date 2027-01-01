@@ -13,6 +13,7 @@ import * as fusion from './games/fusion.js';
 import * as solitaire from './games/solitaire.js';
 import { BEST_GAMES } from './config.js';
 import { fail } from './endpoint.js';
+import { countGame } from './social.js';
 import { bumpCounter, leaderboard, recordResult } from './store.js';
 import * as en from './words/en.js';
 import * as fa from './words/fa.js';
@@ -83,6 +84,7 @@ export async function codeword(input, env) {
   if (status !== 'play') {
     const won = status === 'won';
     await recordResult(userId, 'codeword', { played: 1, wins: won ? 1 : 0, losses: won ? 0 : 1, score: won ? cw.pointsFor(guesses.length) : 0 }, row.chat);
+    await countGame(userId, { game: 'codeword', won, solo: true }, env.now);
     await bumpCounter('played_codeword');
   }
   return cwView({ ...row, guesses: JSON.stringify(guesses), status });
@@ -120,6 +122,7 @@ export async function soloRun(input, env) {
   const done = await db.run(sql`UPDATE fusion_runs SET status = 'done', score = ${result.score} WHERE id = ${run.id} AND status = 'play'`);
   if (!done.rowsAffected) throw fail('NO_RUN');
   await recordResult(userId, run.game, { played: 1, score: result.score }, run.chat, true);
+  if (result.moves) await countGame(userId, { game: run.game, solo: true }, env.now);
   await bumpCounter(`played_${run.game}`);
   const board = await leaderboard(run.game, userId, null);
   return { score: result.score, best: board.me, rank: board.rank };

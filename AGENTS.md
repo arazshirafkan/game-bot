@@ -172,7 +172,7 @@ app's name, characters, texts or artwork. The covers in `app/art.js` and `app/ar
 
 - **At most 92 modules in `tgcloud/`** (a push with 104 was refused, 94 went through; `npm test` checks), and it
   is full: new rules go into a module that exists. Several games share one: `tricks.js` (spades, hearts, shelem, predict),
-  `shed.js` (also durak, president, sevens), `collect.js` (also scat), `poker.js` (also blackjack), `aim.js`, `lanes.js`, `war.js`, `party.js`, `secret.js`, `wordplay.js`, `boards.js` (also mill, walls),
+  `shed.js` (also durak, president, sevens), `collect.js` (also scat), `poker.js` (also blackjack), `aim.js`, `lanes.js`, `war.js`, `party.js`, `duels.js` (tic-tac-toe, rock-paper-scissors, dots, four, mancala, each an object), `secret.js`, `wordplay.js`, `boards.js` (also mill, walls),
   `ludo.js` (also snakes), `solitaire.js` (the solo games). `rules(g)` in `cards.js` fills in the defaults of a rule object.
 - **Shared pure modules** — `tgcloud/lib/games/*` (rules), `tgcloud/lib/i18n/*` (every string),
   `tgcloud/lib/config.js`, `tgcloud/lib/payload.js` — are imported by the endpoints *and* by `app/`.
@@ -196,6 +196,14 @@ app's name, characters, texts or artwork. The covers in `app/art.js` and `app/ar
   player's own choice on their device.
 - **Chat** (`endpoints/chat`, table `messages`): in the lobby, during and after a game; new messages come with
   `getState(…, chat: <last id>)`. Ready-made phrases are keys (`chat_q0` …), translated for each reader.
+- **People** (`lib/social.js`, `lib/clubs.js`, all through `endpoints/social` with `do`; client: `app/social.tsx`, `screens/Social`,
+  `Talk`, `Cup`, `Shop`, `Daily`): another player is known by a **code** (`profiles.code`), never by the Telegram id, and seats,
+  ranks and messages carry `code` + `look` (stand-ins have no code: nothing opens on a tap, same as for a blocked lookup).
+  Coins come only from playing and buy only looks (`SHOP`); they can't be bought and change no game. Friends, blocks (no common
+  rooms, no matches, messages hidden), reports (owner panel), groups, the public chat per language (`l`; one finished game first,
+  no links), voice rooms (the "game" `talk`, `TALK_ROOM`, not in `GAMES`), knock-out tournaments (`opts.cup`, `meta.who`).
+- **Ranked duels** (`opts.ranked`, `RANKED_GAMES`): two real people, no voice, never a stand-in; a rating per game and month
+  (`ratings`), the same two count five times a day (`duels`); a season is settled when somebody asks after its end.
 - **Rooms** (`lib/rooms.js`): the server is the authority. Every write is a compare-and-set on
   `rooms.ver`. There is **no scheduler**: `advance()` runs on each request (bots, turn timeouts →
   auto move, `MAX_TIMEOUTS` → forfeit, the end of the game). `getState(room, since)` is the polling

@@ -34,6 +34,7 @@ export const MAX_TIMEOUTS = 3; /* consecutive timeouts that forfeit the game */
 export const HOKM_BOTS_AFTER_SEC = 60; /* the creator may fill empty Hokm seats with bots after this */
 export const MATCH_WAIT_SEC = 9; /* "find players": computer players take the free seats after about this long */
 export const MATCH_GONE_SEC = 15; /* … and someone who hasn't asked for this long is no longer looking */
+export const TALK_GONE_SEC = 25; /* a voice room: who hasn't asked for this long has left */
 export const RESERVE_TTL = 180; /* an inviter's reserved seat is released if they haven't opened the room by then */
 export const ROOM_WAIT_TTL = 2 * 3600; /* a room nobody joined is deleted after this */
 export const ROOM_IDLE_TTL = 15 * 60; /* a game where nothing happened for this long is closed */
@@ -87,6 +88,8 @@ export const CATEGORIES = {
   word: ['letters', 'wordhunt', 'codeword', 'trivia'],
   party: ['draw', 'trivia', 'blanks', 'bingo', 'island', 'wolf', 'council', 'rps'],
 };
+/* Rooms without a game (a voice room): not in the lists of games. */
+export const TALK_ROOM = 'talk';
 /* Seats per room game ([min, max] where a game can start short of full). */
 export const GAME_SEATS = {
   hokm: [2, 4], snakes: [2, 6], mill: [2, 2], walls: [2, 4], haft: [2, 4], bg: [2, 2], ludo: [2, 4], chess: [2, 2], checkers: [2, 2], domino: [2, 4], sea: [2, 2],
@@ -96,6 +99,7 @@ export const GAME_SEATS = {
   durak: [2, 4], president: [3, 6], sevens: [3, 6], blackjack: [2, 6], predict: [4, 4], scat: [2, 6],
   pool: [2, 2], darts: [2, 4], bowling: [2, 4], golf: [2, 4], penalty: [2, 2], hoops: [2, 4], carrom: [2, 2], archery: [2, 4], tanks: [2, 4], arena: [2, 4], cups: [2, 2], skee: [2, 4], slide: [2, 2],
   letters: [2, 4], wordhunt: [2, 6], estate: [2, 4], realm: [2, 4], gems: [2, 2], polys: [2, 4], go: [2, 2], legion: [2, 2],
+  talk: [2, 8],
   draw: [2, 8], trivia: [2, 8], bingo: [2, 8], blanks: [3, 8], island: [2, 6], wolf: [5, 8], council: [5, 8],
 };
 /* One or two letters per game in start payloads: <letter>_<room id>, or the letter alone for solo games. */
@@ -107,6 +111,54 @@ export const PAYLOAD_LETTER = {
   pool: 'ep', darts: 'da', bowling: 'bo', golf: 'go', penalty: 'pe', hoops: 'hp', carrom: 'ca', archery: 'ar', tanks: 'ta', arena: 'an', cups: 'cu', skee: 'sk', slide: 'sl',
   letters: 'le', wordhunt: 'wh', estate: 'es', realm: 're', gems: 'ge', polys: 'pl', go: 'gg', legion: 'lg',
   draw: 'dw', trivia: 'tv', bingo: 'bn', blanks: 'bk', island: 'is', wolf: 'wf', council: 'cc',
-  snakes: 'sn', mill: 'ni', walls: 'wa', tubes: 'tu', sweeper: 'sw',
+  talk: 'tk', snakes: 'sn', mill: 'ni', walls: 'wa', tubes: 'tu', sweeper: 'sw',
   tiles: 'ti', bubble: 'bu', burst: 'br', hop: 'ho', dungeon: 'du',
 };
+
+/* ---------- people (lib/social.js, lib/clubs.js) ---------- */
+
+/* Ranked games: a duel against a real person, so every game two can play; not those decided by luck alone or by friends' votes. */
+export const RANKED_GAMES = ROOM_GAMES.filter((g) => GAME_SEATS[g][0] === 2 && !['rps', 'snakes', 'bingo', 'island', 'draw', 'blackjack', 'maid'].includes(g));
+export const RATING = { start: 1000, floor: 100, k: 32, pairs: 5, least: 5 }; /* pairs: rated games of the same two in a day; least: games for an honour */
+export const ONLINE_SEC = 90;
+export const NICK_MAX = 20;
+export const REPORT_REASONS = ['spam', 'rude', 'cheat', 'name', 'other'];
+
+/* Coins are earned by playing and buy looks, nothing else. */
+export const COINS = { start: 50, win: 5, game: 2, season: [300, 200, 100], cup: 15 };
+export const DAILY_COINS = [10, 15, 20, 25, 30, 40, 60];
+export const QUESTS = [
+  { id: 'play3', what: 'play', need: 3, coins: 15 }, { id: 'win1', what: 'win', need: 1, coins: 15 }, { id: 'win3', what: 'win', need: 3, coins: 30 },
+  { id: 'card1', what: 'card', need: 1, coins: 15 }, { id: 'board1', what: 'board', need: 1, coins: 15 }, { id: 'sport1', what: 'sport', need: 1, coins: 15 },
+  { id: 'word1', what: 'word', need: 1, coins: 15 }, { id: 'battle1', what: 'battle', need: 1, coins: 15 }, { id: 'solo2', what: 'solo', need: 2, coins: 15 }, { id: 'people1', what: 'people', need: 1, coins: 25 },
+];
+const shelf = (prices, ids) => ids.split(' ').map((x, i) => { const [id, art] = x.split('='); return { id, art, price: prices(i) }; });
+/* face: shown instead of the first letter; frame: around it; bubble: the colour of one's messages; table: the cloth under the cards, seen by oneself. */
+export const SHOP = {
+  face: shelf((i) => (i < 8 ? 0 : i < 20 ? 60 : 150), 'cat=🐱 dog=🐶 bear=🐻 frog=🐸 chick=🐥 owl=🦉 mouse=🐭 pig=🐷 fox=🦊 panda=🐼 tiger=🐯 lion=🦁 koala=🐨 monkey=🐵 rabbit=🐰 penguin=🐧 wolf=🐺 octopus=🐙 butterfly=🦋 turtle=🐢 unicorn=🦄 dragon=🐲 robot=🤖 alien=👽 ghost=👻 ninja=🥷 wizard=🧙 astronaut=🧑‍🚀 genie=🧞 trex=🦖'),
+  frame: shelf((i) => [0, 40, 80, 80, 120, 200, 300][i], 'line silver gold neon fire rainbow crown'),
+  bubble: shelf((i) => [0, 0, 40, 40, 80, 120][i], 'violet blue green sunset night candy'),
+  table: shelf((i) => [0, 60, 60, 100, 100, 180][i], 'emerald navy wine wood slate starry'),
+};
+export const ITEMS = Object.entries(SHOP).flatMap(([slot, items]) => items.map((i) => ({ ...i, slot })));
+export const itemOf = (id) => ITEMS.find((i) => i.id === id) || null;
+export const FREE_ITEMS = ITEMS.filter((i) => !i.price).map((i) => i.id);
+
+/* 1 at 0, 2 at 40, 3 at 160, 4 at 360 … */
+export const levelOf = (xp) => 1 + Math.floor(Math.sqrt(xp / 40));
+export const levelStart = (level) => 40 * (level - 1) ** 2;
+export const BADGES = [
+  { id: 'first', icon: '🎉', what: 'done', need: 1 }, { id: 'regular', icon: '🎮', what: 'done', need: 50 }, { id: 'veteran', icon: '🎖️', what: 'done', need: 500 },
+  { id: 'winner', icon: '🏆', what: 'wins', need: 10 }, { id: 'master', icon: '👑', what: 'wins', need: 100 }, { id: 'explorer', icon: '🧭', what: 'kinds', need: 15 },
+  { id: 'friendly', icon: '🤝', what: 'friends', need: 5 }, { id: 'faithful', icon: '🔥', what: 'streak', need: 7 }, { id: 'wordy', icon: '🔤', what: 'words', need: 10 },
+  { id: 'cup', icon: '🥇', what: 'cups', need: 1 }, { id: 'season', icon: '🌟', what: 'honors', need: 1 }, { id: 'level10', icon: '💎', what: 'level', need: 10 },
+];
+
+/* Chats outside of rooms. */
+export const TALK_KEEP_SEC = 30 * 86400; /* messages between friends and in groups are kept this long */
+export const LOUNGE_MIN_GAMES = 1; /* finished games before one may write in the public chat (against throw-away accounts) */
+export const CLUB_MAX = 100; /* members */
+export const CLUBS_EACH = 10; /* groups one person can be in */
+export const CLUB_ICONS = ['🎲', '🃏', '♟', '⚽', '🎯', '🎨', '🧠', '🔥', '🌙', '🌊', '🍀', '🚀'];
+export const TOURNEY_SIZES = [4, 8];
+export const TOURNEY_WAIT_SEC = 10 * 60; /* who hasn't come to their match by then is out */

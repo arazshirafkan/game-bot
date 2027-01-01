@@ -4,8 +4,9 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { parsePayload, payloadFor } from '../tgcloud/lib/payload.js';
 import { type Account, AppCtx, type Ctx, type Me, type Route, SOLO_GAMES, type Tab } from './ctx';
-import { setLang, t } from './i18n';
+import { n, setLang, t } from './i18n';
 import { Broadcast } from './screens/Broadcast';
+import { CupScreen } from './screens/Cup';
 import { Home } from './screens/Home';
 import { JoinGate } from './screens/JoinGate';
 import { Login } from './screens/Login';
@@ -13,7 +14,11 @@ import { Profile } from './screens/Profile';
 import { Ranks } from './screens/Ranks';
 import { Room } from './screens/Room';
 import { Settings } from './screens/Settings';
+import { Shop } from './screens/Shop';
+import { Social } from './screens/Social';
 import { Solo } from './screens/Solo';
+import { Talk } from './screens/Talk';
+import { inbox, loadInbox, loadMine, PlayerSheet, waitingFor } from './social';
 import { ApiError, call, findSite, launchLang, logEvent, onNotJoined, onSignedOut, onSite, setBack, setSwipes, startParam, webApp } from './tg';
 import { Icon, Spinner, Toasts } from './ui';
 
@@ -51,6 +56,7 @@ function pickedLang(value?: string | null): string {
 const TABS: { tab: Tab; icon: string; label: string }[] = [
   { tab: 'home', icon: 'home', label: 'tab_home' },
   { tab: 'ranks', icon: 'trophy', label: 'tab_ranks' },
+  { tab: 'social', icon: 'users', label: 'tab_social' },
   { tab: 'profile', icon: 'user', label: 'tab_profile' },
   { tab: 'settings', icon: 'settings', label: 'tab_settings' },
 ];
@@ -120,6 +126,17 @@ export function App() {
   }, []);
 
   const top = stack[stack.length - 1];
+  const waiting = waitingFor(inbox.use());
+
+  /* who wrote or asked while this player looks around (the friends tab asks more often itself) */
+  const around = !!me && !missing && top.name === 'tabs';
+  useEffect(() => {
+    if (!around) return undefined;
+    loadInbox();
+    loadMine();
+    const id = window.setInterval(() => { if (document.visibilityState === 'visible') loadInbox(); }, 45000);
+    return () => window.clearInterval(id);
+  }, [around]);
 
   const ctx = useMemo<Ctx | null>(() => {
     if (!me) return null;
@@ -185,9 +202,15 @@ export function App() {
   if (missing) {
     body = <JoinGate channels={missing} onDone={() => setMissing(null)} />;
   } else if (top.name === 'tabs') {
-    body = top.tab === 'home' ? <Home /> : top.tab === 'ranks' ? <Ranks /> : top.tab === 'profile' ? <Profile /> : <Settings />;
+    body = top.tab === 'home' ? <Home /> : top.tab === 'ranks' ? <Ranks /> : top.tab === 'social' ? <Social /> : top.tab === 'profile' ? <Profile /> : <Settings />;
   } else if (top.name === 'room') {
     body = <Room key={top.room} game={top.game} roomId={top.room} />;
+  } else if (top.name === 'chat') {
+    body = <Talk key={top.ch} ch={top.ch} title={top.title} />;
+  } else if (top.name === 'cup') {
+    body = <CupScreen key={top.id} id={top.id} />;
+  } else if (top.name === 'shop') {
+    body = <Shop />;
   } else if (top.name === 'broadcast') {
     body = <Broadcast />;
   } else {
@@ -204,11 +227,13 @@ export function App() {
           <button class="site-back" aria-label={t('back')} onClick={ctx.back}><Icon name="back" size={20} />{t('back')}</button>
         )}
         {body}
+        {!missing && <PlayerSheet />}
         {tabs && (
           <nav class="tabbar">
             {TABS.map((x) => (
               <button key={x.tab} class={top.tab === x.tab ? 'on' : ''} onClick={() => ctx.setTab(x.tab)}>
                 <Icon name={x.icon} />
+                {x.tab === 'social' && waiting > 0 && <i class="badge">{n(waiting)}</i>}
                 {t(x.label)}
               </button>
             ))}

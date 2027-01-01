@@ -1,6 +1,6 @@
 // Mancala board: your pits at the bottom, your store on the right. Sowing is replayed stone by stone.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import * as rules from '../../tgcloud/lib/games/mancala.js';
+import { mancala as rules } from '../../tgcloud/lib/games/duels.js';
 import { n, t } from '../i18n';
 import type { BoardProps } from '../screens/Room';
 import { haptic } from '../tg';

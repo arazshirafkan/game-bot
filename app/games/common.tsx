@@ -4,6 +4,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { seatName } from '../ctx';
 import { n, t } from '../i18n';
+import { openPlayer } from '../social';
 import { Avatar, TimerRing } from '../ui';
 import type { RoomView } from '../useRoom';
 
@@ -53,8 +54,8 @@ export function TablePlayers({ room, note, says = {}, pick, mark, calm }: { room
         const s = room.seats[seat];
         const on = room.status === 'playing' && (st.turn === seat || !!room.open?.includes(seat));
         return (
-          <div key={seat} class={`ludo-player${on && !calm ? ' on' : ''} ${mark?.(seat) || ''}${pick ? ' can' : ''}`} data-seat={seat} onClick={pick && (() => pick(seat))} style={{ '--c': COLORS[seat] } as Record<string, string>}>
-            <Avatar name={s?.name || '?'} size="sm" bot={s?.bot} seed={(s?.name || '') + seat} />
+          <div key={seat} class={`ludo-player${on && !calm ? ' on' : ''} ${mark?.(seat) || ''}${pick ? ' can' : ''}`} data-seat={seat} onClick={pick ? () => pick(seat) : s?.code && !s.me ? () => openPlayer(s.code) : undefined} style={{ '--c': COLORS[seat] } as Record<string, string>}>
+            <Avatar name={s?.name || '?'} size="sm" bot={s?.bot} seed={s?.code || (s?.name || '') + seat} look={s?.look} />
             <div class="player-name">
               <b class="ellipsis">{s?.me ? t('lobby_you') : seatName(s, t, n)}</b>
               {says[seat] ? <span class="says">{says[seat]}</span> : <span class="note">{note(seat)}</span>}

@@ -149,8 +149,8 @@ export async function userStats(userId) {
 /* The top 20 for a game, globally or in one chat, with the viewer's own rank. */
 export async function leaderboard(game, userId, chat = null) {
   if (chat) {
-    const top = await db.all(sql`SELECT c.user_id, c.score, c.wins, c.played, u.first_name FROM chat_stats c
-      LEFT JOIN users u ON u.user_id = c.user_id
+    const top = await db.all(sql`SELECT c.user_id, c.score, c.wins, c.played, COALESCE(p.nick, u.first_name) AS first_name, p.code, p.look FROM chat_stats c
+      LEFT JOIN users u ON u.user_id = c.user_id LEFT JOIN profiles p ON p.user_id = c.user_id
       WHERE c.chat = ${chat} AND c.game = ${game} AND c.score > 0 ORDER BY c.score DESC, c.user_id LIMIT 20`);
     const me = await db.get(sql`SELECT score FROM chat_stats WHERE chat = ${chat} AND user_id = ${userId} AND game = ${game}`);
     const rank = me && me.score > 0
@@ -158,8 +158,8 @@ export async function leaderboard(game, userId, chat = null) {
       : 0;
     return { top, me: me ? Number(me.score) : 0, rank };
   }
-  const top = await db.all(sql`SELECT s.user_id, s.score, s.wins, s.played, u.first_name FROM stats s
-    LEFT JOIN users u ON u.user_id = s.user_id
+  const top = await db.all(sql`SELECT s.user_id, s.score, s.wins, s.played, COALESCE(p.nick, u.first_name) AS first_name, p.code, p.look FROM stats s
+    LEFT JOIN users u ON u.user_id = s.user_id LEFT JOIN profiles p ON p.user_id = s.user_id
     WHERE s.game = ${game} AND s.score > 0 ORDER BY s.score DESC, s.user_id LIMIT 20`);
   const me = await db.get(sql`SELECT score FROM stats WHERE user_id = ${userId} AND game = ${game}`);
   const rank = me && me.score > 0

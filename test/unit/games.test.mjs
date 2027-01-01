@@ -2,7 +2,7 @@
 // Run: npm run test:unit
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import * as ttt from '../../tgcloud/lib/games/tictactoe.js';
+import { ttt } from '../../tgcloud/lib/games/duels.js';
 import * as bg from '../../tgcloud/lib/games/backgammon.js';
 import * as hokm from '../../tgcloud/lib/games/hokm.js';
 import * as cw from '../../tgcloud/lib/games/codeword.js';
@@ -421,4 +421,9 @@ test('fusion: replaying the moves gives the same score; a tampered list is refus
     assert.ok(other.error || other.score !== g.score || other.moves !== moves.length, 'another seed replays differently');
     assert.equal(fusion.replay(seed, moves.concat([0])).error, 'ILLEGAL_MOVE');
   }
+});
+
+test('the shop: every look has an id of its own', async () => {
+  const { ITEMS } = await import('../../tgcloud/lib/config.js');
+  assert.equal(new Set(ITEMS.map((i) => i.id)).size, ITEMS.length);
 });

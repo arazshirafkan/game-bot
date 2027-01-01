@@ -9,10 +9,11 @@ import { call, canShare, copyText, haptic, logEvent, onSite, openLink, shareLink
 import { Avatar, Button, GameArt, Icon, Overlay, Segmented, Spinner, TimerRing, toast } from '../ui';
 import { type ChatState, errorText, myTurn, type RoomView, useRoom } from '../useRoom';
 import { useVoice, type VoiceState } from '../voice';
+import { Coins, inbox, loadInbox, loadMine, mine as myPage, openPlayer, PersonRow, social } from '../social';
 import { ChatBar, ChatBubble, ChatPanel } from './Chat';
 import { onOff, prefs, savePrefs, sizesOf } from './Setup';
 
-export type BoardProps = { room: RoomView; busy: boolean; move: (a: Record<string, unknown>) => Promise<boolean> };
+export type BoardProps = { room: RoomView; busy: boolean; move: (a: Record<string, unknown>) => Promise<boolean>; voice?: VoiceState | null; leave?: () => void; invite?: () => void };
 
 type Load = () => Promise<{ default: ComponentType<BoardProps> }>;
 const from = (games: string[], load: Load): Record<string, Load> => Object.fromEntries(games.map((g) => [g, load]));
@@ -52,6 +53,7 @@ const BOARDS: Record<string, Load> = {
   ...from(['draw'], () => import('../games/Draw')),
   ...from(['bingo', 'trivia', 'blanks', 'island'], () => import('../games/Party')),
   ...from(['wolf', 'council'], () => import('../games/Secret')),
+  talk: () => import('../games/Lounge'),
 };
 
 /* The duels whose players stand in the shared header; every other board shows its players itself. */
@@ -83,7 +85,7 @@ function useBoard(game: string) {
   return Board;
 }
 
-function Seat({ seat, i, room, onSit }: { seat: RoomView; i: number; room: RoomView; onSit: (i: number) => void }) {
+function Seat({ seat, i, room, onSit, onOut }: { seat: RoomView; i: number; room: RoomView; onSit: (i: number) => void; onOut: (i: number) => void }) {
   if (!seat) {
     const canSit = room.you >= 0 && room.status === 'waiting';
     return (
@@ -94,9 +96,11 @@ function Seat({ seat, i, room, onSit }: { seat: RoomView; i: number; room: RoomV
       </div>
     );
   }
+  const host = room.status === 'waiting' && room.creator && room.you >= 0 && !seat.me && !seat.bot && !room.opts.match && !room.opts.cup;
   return (
     <div class={`seat${seat.me ? ' me' : ''}${seat.here === false ? ' away' : ''}`}>
-      <Avatar name={seat.name} bot={seat.bot} seed={seat.name + i} />
+      <button class="person-face" disabled={!seat.code} aria-label={seat.name} onClick={() => { haptic.tap(); openPlayer(seat.code); }}><Avatar name={seat.name} bot={seat.bot} seed={seat.code || seat.name + i} look={seat.look} /></button>
+      {host && <button class="put-out" aria-label={t('so_put_out')} onClick={() => onOut(i)}><Icon name="x" size={13} /></button>}
       <span class="ellipsis">{seat.me ? t('lobby_you') : seatName(seat, t, n)}</span>
       {seat.here === false && <span class="away-note">⏳ {t('lobby_not_here')}</span>}
     </div>
@@ -113,7 +117,10 @@ type Invite = { id: string | null; link: string; text: string };
 function InviteSheet({ game, roomId, onClose }: { game: string; roomId: string; onClose: () => void }) {
   const [inv, setInv] = useState<Invite | null>(null);
   const [failed, setFailed] = useState(false);
+  const friends = inbox.use()?.friends || [];
+  const [asked, setAsked] = useState<string[]>([]);
   useEffect(() => {
+    loadInbox();
     /* on the website the invitation is the website's own address: it opens for anyone, with or without Telegram */
     if (onSite) setInv({ id: null, link: siteLink(payloadFor(game, roomId)), text: t('share_text', { game: t(`game_${game}`) }) });
     else call<Invite>('prepareInvite', { room: roomId }).then(setInv).catch(() => setFailed(true));
@@ -170,6 +177,11 @@ function InviteSheet({ game, roomId, onClose }: { game: string; roomId: string; 
         <div class="stack">
           {(!onSite || canShare()) && <Button block disabled={!inv && !failed} onClick={send}><Icon name="share" size={18} />{t(onSite ? 'share_link' : 'invite_send')}</Button>}
           <Button kind={onSite && !canShare() ? 'primary' : 'secondary'} block disabled={!inv} onClick={copy}><Icon name="link" size={18} />{t('invite_copy')}</Button>
+          {friends.length > 0 && <div class="list scroll invite-friends">{friends.map((p) => (
+            <PersonRow key={p.code} p={p} note={p.online ? t('so_online') : undefined}>
+              <Button small kind="secondary" disabled={asked.includes(p.code)} onClick={async () => { if (await social('invite', { code: p.code, room: roomId })) setAsked((a) => a.concat([p.code])); }}>{asked.includes(p.code) ? '✓' : t('so_invite')}</Button>
+            </PersonRow>
+          ))}</div>}
           {inv ? <div class="invite-link">{inv.link}</div> : !failed && <div class="invite-link"><Spinner /></div>}
           <Button kind="ghost" block onClick={onClose}>{t('close')}</Button>
         </div>
@@ -179,9 +191,9 @@ function InviteSheet({ game, roomId, onClose }: { game: string; roomId: string; 
 }
 
 /* The seats as they will be at the table: two teams, several players, or a duel. */
-function Seats({ room, onSit }: { room: RoomView; onSit: (i: number) => void }) {
+function Seats({ room, onSit, onOut = () => {} }: { room: RoomView; onSit: (i: number) => void; onOut?: (i: number) => void }) {
   const slots: number[] = room.slots;
-  const seat = (i: number) => <Seat key={i} seat={room.seats[i]} i={i} room={room} onSit={onSit} />;
+  const seat = (i: number) => <Seat key={i} seat={room.seats[i]} i={i} room={room} onSit={onSit} onOut={onOut} />;
   if (TEAMS.includes(room.game) && slots.length === 4) {
     return (
       <div class="teams">
@@ -210,7 +222,8 @@ function Searching({ room, act }: { room: RoomView; act: (i: Record<string, unkn
       </div>
       <Seats room={room} onSit={() => {}} />
       <div class="chips"><span class="chip"><Icon name="users" size={14} />{t('players_n', { n: room.slots.length })}</span><span class="chip"><Icon name={room.opts.voice ? 'mic' : 'micoff'} size={14} />{t('setup_voice')}: {t(room.opts.voice ? 'setup_on' : 'setup_off')}</span></div>
-      <p class="hint center">{t('match_note')}</p>
+      {room.opts.ranked && <div class="chips"><span class="chip gold"><Icon name="trophy" size={14} />{t('rank_match')}</span></div>}
+      <p class="hint center">{t(room.opts.ranked ? 'rank_note' : 'match_note')}</p>
       <div class="stack lobby-actions"><Button kind="ghost" block onClick={async () => { if (await act({ action: 'leave' })) back(); }}>{t('match_cancel')}</Button></div>
     </div>
   );
@@ -228,7 +241,7 @@ function VoiceBar({ room, voice }: { room: RoomView; voice: VoiceState }) {
         {room.seats.map((s: RoomView, i: number) => {
           if (!s || s.me || s.bot) return null;
           const mic = !!voice.peers[i]?.mic;
-          return <div key={i} class={`${mic ? 'on' : ''}${voice.peers[i]?.up ? ' up' : ''}`} data-seat={i} title={s.name}><Avatar name={s.name} size="sm" seed={s.name + i} /><i><Icon name={mic ? 'mic' : 'micoff'} size={10} /></i></div>;
+          return <div key={i} class={`${mic ? 'on' : ''}${voice.peers[i]?.up ? ' up' : ''}`} data-seat={i} title={s.name}><Avatar name={s.name} size="sm" seed={s.code || s.name + i} look={s.look} /><i><Icon name={mic ? 'mic' : 'micoff'} size={10} /></i></div>;
         })}
       </div>
     </div>
@@ -255,6 +268,16 @@ function Lobby({ room, act, busy }: { room: RoomView; act: (i: Record<string, un
   const [inviting, setInviting] = useState(false);
   const sit = (i: number) => act({ action: 'seat', seat: i });
 
+  /* a match of a tournament: nothing to choose, nobody to invite */
+  if (room.opts.cup) return (
+    <div class="lobby screen-in">
+      <div class="lobby-head"><GameArt game={room.game} size={88} /><h1>{t(`game_${room.game}`)}</h1><p class="hint waiting">{t('cup_match_wait')}<span class="dots"><i /><i /><i /></span></p></div>
+      <Seats room={room} onSit={() => {}} />
+      <p class="hint center">{t('cup_how')}</p>
+      <div class="stack lobby-actions"><Button kind="ghost" block onClick={back}>{t('back')}</Button></div>
+    </div>
+  );
+
   return (
     <div class="lobby screen-in">
       <div class="lobby-head">
@@ -266,7 +289,7 @@ function Lobby({ room, act, busy }: { room: RoomView; act: (i: Record<string, un
         </p>
       </div>
 
-      <Seats room={room} onSit={sit} />
+      <Seats room={room} onSit={sit} onOut={(i) => act({ action: 'out', seat: i })} />
 
       {room.you < 0 && <p class="hint center">{t('lobby_spectating')}</p>}
 
@@ -324,8 +347,8 @@ function Players({ room }: { room: RoomView }) {
   return (
     <div class="players">
       {room.seats.map((s: RoomView, i: number) => (
-        <div key={i} class={`player${turn === i ? ' active' : ''}${i === 1 ? ' end' : ''}`}>
-          <Avatar name={s?.name || '?'} size="sm" bot={s?.bot} seed={(s?.name || '') + i} />
+        <div key={i} class={`player${turn === i ? ' active' : ''}${i === 1 ? ' end' : ''}`} onClick={s?.code && !s.me ? () => openPlayer(s.code) : undefined}>
+          <Avatar name={s?.name || '?'} size="sm" bot={s?.bot} seed={s?.code || (s?.name || '') + i} look={s?.look} />
           <div class="player-name">
             <b class="ellipsis">{s?.me ? t('lobby_you') : seatName(s, t, n)}</b>
             <span>{markOf(room, i)}</span>
@@ -353,6 +376,21 @@ function Standings({ room, winners, pts = room.state.pts }: { room: RoomView; wi
   );
 }
 
+/* Signed number: +5, −3, 0. */
+const signed = (x: number) => (x > 0 ? `+${n(x)}` : x < 0 ? `−${n(-x)}` : n(0));
+
+/* Giving up, asked once more: in a game for two the other one wins, in a bigger one a computer player takes over. */
+function GiveUp({ room, onYes, onClose }: { room: RoomView; onYes: () => void; onClose: () => void }) {
+  return (
+    <div class="overlay" onClick={onClose}>
+      <div class="sheet give-up" role="dialog" onClick={(e) => e.stopPropagation()}>
+        <div class="stack"><h2>{t('resign_q')}</h2><p class="hint">{t(room.seats.filter(Boolean).length > 2 ? 'resign_many' : 'resign_two')}</p>
+          <Button kind="danger" block onClick={onYes}>{t('resign')}</Button><Button kind="ghost" block onClick={onClose}>{t('resign_no')}</Button></div>
+      </div>
+    </div>
+  );
+}
+
 /* What the game is about, for whoever hasn't played it. */
 function Help({ game, onClose }: { game: string; onClose: () => void }) {
   return (
@@ -372,13 +410,14 @@ function Result({ room, act, busy, chat, onChat, voice }: { voice: VoiceState | 
   const next = async () => {
     setLooking(true);
     try {
-      const r = await call('createRoom', { game: room.game, size: room.slots.length, voice: !!room.opts.voice, match: true });
+      const r = await call('createRoom', { game: room.game, size: room.slots.length, voice: !!room.opts.voice, match: true, ranked: !!room.opts.ranked });
       swap({ name: 'room', game: room.game, room: r.id });
     } catch (e) {
       toast(errorText(e), 'bad');
       setLooking(false);
     }
   };
+  useEffect(() => { loadMine(); }, [room.ver]); /* the purse and the quests have changed */
   const res = room.result;
   const mine = room.you >= 0;
   const won = mine && res.winners.includes(room.you);
@@ -412,10 +451,17 @@ function Result({ room, act, busy, chat, onChat, voice }: { voice: VoiceState | 
       {['wolf', 'council'].includes(room.game) && <p class="hint">{room.game === 'wolf' ? '🐺' : '🗡️'} {room.seats.map((s: any, i: number) => (room.state.roles?.[i] === 'wolf' || room.state.spies?.[i] === 1 ? seatName(s, t, n) : '')).filter(Boolean).join(t('comma'))}</p>}
       {room.state.pts && <Standings room={room} winners={res.winners} />}
       {['spades', 'shelem'].includes(room.game) && <p class="hint">{t('score_line', { a: room.state.score[Math.max(room.you, 0) % 2], b: room.state.score[1 - (Math.max(room.you, 0) % 2)] })}</p>}
+      {mine && room.gain && (room.gain.coins > 0 || room.gain.rating !== undefined) && (
+        <div class="chips earned">
+          {room.gain.rating !== undefined && <span class={`chip ${room.gain.rating < 0 ? '' : 'gold'}`}><Icon name="trophy" size={14} />{t('rank_change', { n: signed(room.gain.rating) })}</span>}
+          {room.gain.coins > 0 && <span class="chip">+<Coins n={room.gain.coins} /></span>}
+        </div>
+      )}
       {mine && room.opts.match && room.practice && <p class="hint">{t('result_practice')}</p>}
       <div class="stack" style={{ marginTop: '18px' }}>
         {mine && room.opts.match && <Button block disabled={busy || looking} onClick={next}><Icon name="search" size={18} />{t('match_next')}</Button>}
-        {mine && (
+        {mine && room.opts.cup && <Button block onClick={() => swap({ name: 'cup', id: room.opts.cup })}><Icon name="trophy" size={18} />{t('cup_back')}</Button>}
+        {mine && !room.opts.cup && (
           <Button kind={room.opts.match ? 'secondary' : 'primary'} block disabled={busy || room.rematch.mine} onClick={() => act({ action: 'rematch' })}>
             <Icon name="refresh" size={18} />
             {room.rematch.votes ? t('rematch_votes', { n: room.rematch.votes, m: room.rematch.needed }) : t('rematch')}
@@ -437,6 +483,10 @@ export function Room({ game, roomId }: { game: string; roomId: string }) {
   const switchChat = (on: boolean) => { setChatOn(on); savePrefs({ chat: on }); if (on) chat.read(); };
   const [chatting, setChatting] = useState(false);
   const [help, setHelp] = useState(false);
+  const [giving, setGiving] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const table = myPage.use()?.look.table;
+  useEffect(() => { if (!myPage.get()) loadMine(); }, []);
   const openChat = (on: boolean) => { setChatting(on); chat.setOpen(on); };
   const Board = useBoard(game);
   const turnRef = useRef(false);
@@ -452,12 +502,14 @@ export function Room({ game, roomId }: { game: string; roomId: string }) {
     <>
       {chatOn && <ChatBubble chat={chat} open={chatting} />}
       {chatting && <ChatPanel chat={chat} canWrite={room.you >= 0} onClose={() => openChat(false)} />}
+      {giving && room.status === 'playing' && <GiveUp room={room} onClose={() => setGiving(false)} onYes={async () => { setGiving(false); const two = room.seats.filter(Boolean).length === 2; if ((await action({ action: 'leave' })) && !two) back(); }} />}
       {help && <Help game={game} onClose={() => setHelp(false)} />}
     </>
   );
   const bar = (
     <div class="room-bar">
       {has(`help_${game}`) && <button class="help-btn" aria-label={t('how_to_play')} onClick={() => { haptic.tap(); setHelp(true); }}>?</button>}
+      {room.status === 'playing' && room.you >= 0 && game !== 'talk' && <button class="help-btn resign" aria-label={t('resign')} onClick={() => { haptic.tap(); setGiving(true); }}><Icon name="flag" size={17} /></button>}
       {(room.you >= 0 || chat.list.length > 0) && <ChatBar chat={chat} on={chatOn} setOn={switchChat} onOpen={() => openChat(true)} />}
     </div>
   );
@@ -470,14 +522,15 @@ export function Room({ game, roomId }: { game: string; roomId: string }) {
   if (room.status === 'waiting') return <><Lobby room={room} act={action} busy={busy} />{bar}{panels}</>;
   if (room.status === 'expired') return <div class="center-screen"><div class="stack"><div style={{ fontSize: '40px' }}>⌛</div><p>{t('error_room')}</p></div></div>;
   return (
-    <div class={`room room-${room.game} screen-in`}>
+    <div class={`room room-${room.game}${table ? ` tbl-${table}` : ''} screen-in`}>
       <Players room={room} />
       {room.status === 'playing' && SHARED_HEADER.includes(room.game) && room.state.turn >= 0 && (
         <div class={`turn-banner${mine ? ' mine' : ''}`}>
           {turnText(room, mine)}
         </div>
       )}
-      <Board room={room} busy={busy} move={move} />
+      <Board room={room} busy={busy} move={move} voice={voice} leave={async () => { if (room.you < 0 || (await action({ action: 'leave' }))) back(); }} invite={() => setInviting(true)} />
+      {inviting && <InviteSheet game={game} roomId={roomId} onClose={() => setInviting(false)} />}
       {voice && <VoiceBar room={room} voice={voice} />}
       {bar}
       {room.status === 'finished' && room.result && <Result voice={voice} room={room} act={action} busy={busy} chat={chat} onChat={chatOn ? () => openChat(true) : null} />}

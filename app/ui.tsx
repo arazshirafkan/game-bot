@@ -2,6 +2,7 @@
 // countdown ring, game art.
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { itemOf } from '../tgcloud/lib/config.js';
 import { ART, COVER } from './art.js';
 import { n } from './i18n';
 import { haptic } from './tg';
@@ -33,6 +34,8 @@ const ICONS: Record<string, string> = {
   chatoff: 'M8 4.600a8.500 8.500 0 0 1 4.500-1.100 8.200 8.200 0 0 1 8.500 8 7.800 7.800 0 0 1-1.500 4.600M17 18.300a8.800 8.800 0 0 1-4.500 1.200 9 9 0 0 1-3.600-.8L4 20l1.300-4.200A7.700 7.700 0 0 1 4 11.500a7.700 7.700 0 0 1 1.200-4.100M3 3l18 18',
   bell: 'M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9zM10 20a2.2 2.2 0 0 0 4 0',
   belloff: 'M8 4.6A6 6 0 0 1 18 9c0 3 .6 4.8 1.200 5.800M16 16H3.500S6 15 6 9.500M10 20a2.200 2.200 0 0 0 4 0M3 3l18 18',
+  flag: 'M5 21V4M5 4h12l-2 4 2 4H5',
+  coin: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v10M9 9.500h4.500a1.800 1.800 0 0 1 0 3.500H10.500a1.800 1.800 0 0 0 0 3.500H15',
   down: 'M6 9l6 6 6-6',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',
   link: 'M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2',
@@ -48,15 +51,18 @@ export function Icon({ name, size = 22, fill = false }: { name: string; size?: n
 
 const AVATAR_COLORS = ['#7458ff', '#ff4f8b', '#16b5a3', '#ff9a3c', '#3a8bff', '#c04bff', '#1fc37a', '#e8505b'];
 
-export function Avatar({ name, size = '', bot = false, seed }: { name: string; size?: '' | 'sm' | 'lg'; bot?: boolean; seed?: string | number }) {
+/* `look`: what the player chose to show (a face instead of the letter, a frame); `online`: a green dot. */
+export function Avatar({ name, size = '', bot = false, seed, look, online }: { name: string; size?: '' | 'sm' | 'lg' | 'xl'; bot?: boolean; seed?: string | number; look?: { face?: string; frame?: string } | null; online?: boolean }) {
   const key = String(seed ?? name);
   let h = 0;
   for (let i = 0; i < key.length; i += 1) h = (h * 31 + key.charCodeAt(i)) >>> 0;
   const bg = bot ? 'linear-gradient(135deg,#5b6274,#2f3443)' : `linear-gradient(135deg, ${AVATAR_COLORS[h % AVATAR_COLORS.length]}, ${AVATAR_COLORS[(h >>> 3) % AVATAR_COLORS.length]})`;
+  const face = !bot && look?.face ? itemOf(look.face)?.art : '';
   const letter = Array.from(String(name || '?').replace(/[^\p{L}\p{N}]/gu, ''))[0] || '?';
   return (
-    <div class={`avatar ${size}`} style={{ background: bg }}>
-      {bot ? <Icon name="bot" size={size === 'sm' ? 16 : 22} /> : letter.toUpperCase()}
+    <div class={`avatar ${size}${face ? ' face' : ''}${look?.frame ? ` frame-${look.frame}` : ''}`} style={{ background: bg }}>
+      {bot ? <Icon name="bot" size={size === 'sm' ? 16 : 22} /> : face || letter.toUpperCase()}
+      {online && <i class="online" />}
     </div>
   );
 }

@@ -124,7 +124,7 @@ export default function Hokm({ room, busy, move }: BoardProps) {
     return (
       <div class={`opp opp-${SPOT[rel(seat)]}${st.turn === seat && room.status === 'playing' ? ' turn' : ''}`}>
         <div class="opp-avatar">
-          <Avatar name={s?.name || '?'} size="sm" bot={s?.bot} seed={(s?.name || '') + seat} />
+          <Avatar name={s?.name || '?'} size="sm" bot={s?.bot} seed={s?.code || (s?.name || '') + seat} look={s?.look} />
           {st.hakem === seat && <span class="crown"><Icon name="crown" size={13} fill /></span>}
           {st.turn === seat && room.status === 'playing' && !animating && <span class="opp-timer"><TimerRing key={room.ver} left={room.left} total={room.turnSec} size={26} /></span>}
         </div>

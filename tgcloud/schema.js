@@ -82,7 +82,7 @@ export const rooms = table('rooms', {
 /* The players' chat in a room: before, during and after the game. Deleted with old rooms. */
 export const messages = table('messages', {
   id: integer('id').primaryKey({ autoIncrement: true }),
-  room: text('room').notNull(),
+  room: text('room').notNull(), /* a room's id; or d:<id>:<id> two friends, g:<club>, l:<language> the public chat */
   userId: integer('user_id').notNull(),
   name: text('name').notNull(),
   seat: integer('seat').notNull().default(0),
@@ -138,6 +138,131 @@ export const fusionRuns = table('fusion_runs', {
   createdAt: integer('created_at').notNull().default(0),
 }, (t) => ({
   byCreated: index('idx_fusion_created').on(t.status, t.createdAt),
+}));
+
+/* What a player shows of themself and has earned (lib/social.js). Made when it is first needed. */
+export const profiles = table('profiles', {
+  userId: integer('user_id').primaryKey(),
+  code: text('code').notNull().unique(), /* how other players know them: never the Telegram id */
+  nick: text('nick'), /* a name for this app, instead of the Telegram name */
+  look: text('look').notNull().default('{}'), /* { face, frame, bubble, table }: ids of SHOP */
+  items: text('items').notNull().default('[]'), /* what was bought or given */
+  coins: integer('coins').notNull().default(0),
+  xp: integer('xp').notNull().default(0),
+  done: integer('done').notNull().default(0), /* games finished */
+  cups: integer('cups').notNull().default(0), /* tournaments won */
+  daily: text('daily').notNull().default('{}'), /* { day, n: progress per quest, got } */
+  streak: integer('streak').notNull().default(0),
+  bestStreak: integer('best_streak').notNull().default(0),
+  streakDay: integer('streak_day').notNull().default(0),
+  season: integer('season').notNull().default(0), /* the last season that was settled, YYYYMM */
+  honors: text('honors').notNull().default('[]'), /* [{ s: season, g: game, r: rank }] */
+  room: text('room'), /* the room they opened last, as a start payload */
+  showOnline: integer('show_online').notNull().default(1),
+  mutedUntil: integer('muted_until').notNull().default(0), /* may not write in public chats until then */
+  createdAt: integer('created_at').notNull().default(0),
+});
+
+/* Ratings of the ranked games, per month (season YYYYMM). */
+export const ratings = table('ratings', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  userId: integer('user_id').notNull(),
+  game: text('game').notNull(),
+  season: integer('season').notNull(),
+  rating: integer('rating').notNull(),
+  played: integer('played').notNull().default(0),
+  wins: integer('wins').notNull().default(0),
+  updatedAt: integer('updated_at').notNull().default(0),
+}, (t) => ({
+  byUser: uniqueIndex('uq_ratings').on(t.userId, t.game, t.season),
+  byRating: index('idx_ratings_top').on(t.game, t.season, t.rating),
+}));
+
+/* Every ranked game: a < b are the two players. So that two friends can't lift each other all day. */
+export const duels = table('duels', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  game: text('game').notNull(),
+  a: integer('a').notNull(),
+  b: integer('b').notNull(),
+  winner: integer('winner').notNull().default(0), /* 0: a draw */
+  at: integer('at').notNull().default(0),
+}, (t) => ({
+  byPair: index('idx_duels_pair').on(t.a, t.b, t.at),
+}));
+
+/* user_id wants friend_id as a friend; with the same row the other way round they are friends. */
+export const friends = table('friends', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  userId: integer('user_id').notNull(),
+  friendId: integer('friend_id').notNull(),
+  at: integer('at').notNull().default(0),
+}, (t) => ({
+  byPair: uniqueIndex('uq_friends').on(t.userId, t.friendId),
+  byFriend: index('idx_friends_friend').on(t.friendId),
+}));
+
+export const blocks = table('blocks', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  userId: integer('user_id').notNull(),
+  targetId: integer('target_id').notNull(),
+  at: integer('at').notNull().default(0),
+}, (t) => ({
+  byPair: uniqueIndex('uq_blocks').on(t.userId, t.targetId),
+  byTarget: index('idx_blocks_target').on(t.targetId),
+}));
+
+/* Players reported by players; the owner sees them in /admin. */
+export const reports = table('reports', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  userId: integer('user_id').notNull(),
+  targetId: integer('target_id').notNull(),
+  reason: text('reason').notNull(),
+  note: text('note'), /* the last things they wrote where others could read it */
+  done: integer('done').notNull().default(0),
+  at: integer('at').notNull().default(0),
+}, (t) => ({
+  byTarget: index('idx_reports_target').on(t.targetId, t.at),
+  byDone: index('idx_reports_done').on(t.done),
+}));
+
+/* Groups of players with a chat of their own (lib/clubs.js). */
+export const clubs = table('clubs', {
+  id: text('id').primaryKey(), /* eight letters and digits: also the invitation */
+  name: text('name').notNull(),
+  icon: text('icon').notNull(),
+  owner: integer('owner').notNull(),
+  open: integer('open').notNull().default(1), /* 1: in the list for everyone */
+  lang: text('lang').notNull().default('en'),
+  members: integer('members').notNull().default(0),
+  createdAt: integer('created_at').notNull().default(0),
+}, (t) => ({
+  byOpen: index('idx_clubs_open').on(t.open, t.members),
+}));
+export const clubMembers = table('club_members', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  club: text('club').notNull(),
+  userId: integer('user_id').notNull(),
+  at: integer('at').notNull().default(0),
+}, (t) => ({
+  byPair: uniqueIndex('uq_club_members').on(t.club, t.userId),
+  byUser: index('idx_club_members_user').on(t.userId),
+}));
+
+/* Knock-out tournaments the players make (lib/clubs.js). `ver` is checked by every write, as in rooms. */
+export const tourneys = table('tourneys', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  game: text('game').notNull(),
+  size: integer('size').notNull(), /* 4 or 8 */
+  status: text('status').notNull().default('open'), /* open, playing, done, closed */
+  creator: integer('creator').notNull(),
+  players: text('players').notNull().default('[]'), /* user ids */
+  tree: text('tree').notNull().default('[]'), /* rounds of [{ a, b, room, w, at }]: indexes into players */
+  lang: text('lang').notNull().default('en'),
+  ver: integer('ver').notNull().default(0),
+  createdAt: integer('created_at').notNull().default(0),
+  updatedAt: integer('updated_at').notNull().default(0),
+}, (t) => ({
+  byStatus: index('idx_tourneys_status').on(t.status, t.updatedAt),
 }));
 
 /*

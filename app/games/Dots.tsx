@@ -1,7 +1,7 @@
 // Dots and boxes: tap the gap between two dots to draw a line; closing a box colours it and gives
 // another move.
 import { useEffect, useRef } from 'preact/hooks';
-import * as rules from '../../tgcloud/lib/games/dots.js';
+import { dots as rules } from '../../tgcloud/lib/games/duels.js';
 import { n, t } from '../i18n';
 import type { BoardProps } from '../screens/Room';
 import { haptic } from '../tg';

@@ -3,12 +3,15 @@ import { useEffect, useState } from 'preact/hooks';
 import { BEST_GAMES, DRAW_GAMES, GAMES, useApp } from '../ctx';
 import { n, t } from '../i18n';
 import { call } from '../tg';
-import { Avatar, GameArt, Spinner } from '../ui';
+import { Badges, Coins, Honors, LevelBar, mine, type MyPage, setMine, social } from '../social';
+import { Avatar, Button, GameArt, Icon, Spinner } from '../ui';
 
 type Stat = { played: number; wins: number; losses: number; draws: number; score: number };
 
 export function Profile() {
-  const { me } = useApp();
+  const { me, go } = useApp();
+  const page = mine.use();
+  const [name, setName] = useState<string | null>(null);
   const [games, setGames] = useState<Record<string, Stat> | null>(null);
   useEffect(() => {
     call('profile').then((p) => setGames(p.games || {})).catch(() => setGames({}));
@@ -20,13 +23,23 @@ export function Profile() {
   return (
     <div class="screen-in">
       <div class="profile-head card">
-        <Avatar name={me.name} size="lg" seed={me.id} />
-        <h1>{me.name}</h1>
+        <Avatar name={page?.name || me.name} size="xl" look={page?.look} seed={page?.code || me.id} />
+        {name === null ? <h1><button class="my-name" aria-label={t('so_rename')} onClick={() => setName(page?.nick || '')}><bdi>{page?.name || me.name}</bdi><Icon name="pencil" size={16} /></button></h1> : (
+          <form class="line-form" onSubmit={async (e) => { e.preventDefault(); const r = await social<MyPage>('name', { name }); if (r) { setMine(r); setName(null); } }}>
+            <input value={name} maxLength={20} placeholder={me.name} aria-label={t('so_rename')} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+            <Button small>{t('so_save')}</Button>
+          </form>
+        )}
+        {page && <span class="hint" dir="ltr">#{page.code}</span>}
+        {page && <LevelBar page={page} />}
         <div class="row" style={{ justifyContent: 'center' }}>
           <span class="chip gold">⭐ {t('points_short', { n: total })}</span>
           <span class="chip">🎮 {n(played)}</span>
+          {page && <span class="chip"><Coins n={page.coins} /></span>}
         </div>
+        <Button small kind="secondary" onClick={() => go({ name: 'shop' })}>✨ {t('so_shop')}</Button>
       </div>
+      {page && <><div class="section-title">{t('so_badges')}</div><div class="card badge-card"><Badges page={page} /></div><div style={{ height: '12px' }} /><Honors page={page} /></>}
       {!games && <div class="center-pad"><Spinner /></div>}
       <div class="stack" style={{ marginTop: '14px' }}>
         {games && !GAMES.some((g) => games[g]) && <p class="hint center">{t('lb_empty')}</p>}

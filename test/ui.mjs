@@ -732,10 +732,10 @@ await scenario('ranks, profile and settings (switching to Persian turns the app 
   await p.waitForSelector('.list-item, .center-pad.hint');
   await wait(300);
   await shot(p, '16-ranks');
-  await p.click('.tabbar button:nth-child(3)');
+  await p.click('.tabbar button:nth-child(4)');
   await p.waitForSelector('.stat-card');
   await shot(p, '17-profile');
-  await p.click('.tabbar button:nth-child(4)');
+  await p.click('.tabbar button:nth-child(5)');
   await p.waitForSelector('.option');
   await p.locator('.option').nth(3).click();
   await p.waitForFunction(() => document.documentElement.dir === 'rtl');
@@ -743,6 +743,137 @@ await scenario('ranks, profile and settings (switching to Persian turns the app 
   await shot(p, '18-settings-fa');
   assert.equal(rawDatabase().prepare('SELECT lang FROM users WHERE user_id = ?').get(users.sam.id).lang, 'fa');
   await p.context().close();
+});
+
+/* The code a player gives to friends. */
+const codeOf = async (user) => (await E.social({ do: 'me' }, { initData: { user, auth_date: 1700000000 } })).code;
+const tab = (p, name) => p.click(`.social .segmented button:has-text("${name}")`);
+
+await scenario('friends: added by code, accepted, a chat, an invitation to a room, a player\'s page, blocking', async () => {
+  const sam = await open(users.sam);
+  await sam.click('.tabbar button:nth-child(3)');
+  await sam.waitForSelector('.my-code');
+  await sam.fill('.line-form input', await codeOf(users.nina));
+  await sam.click('.line-form .btn');
+  await sam.waitForSelector('.toast');
+  const nina = await open(users.nina);
+  await nina.waitForSelector('.tabbar .badge');
+  await nina.click('.tabbar button:nth-child(3)');
+  await nina.click('.asks .icon-btn.ok');
+  await nina.waitForSelector('.person button[aria-label="Message"]');
+  await shot(nina, '60-friends');
+  await nina.click('.person button[aria-label="Message"]');
+  await nina.fill('.talk .chat-form input', 'Salut Sam');
+  await nina.click('.talk .chat-send');
+  await nina.waitForSelector('.msg.mine');
+  await tab(sam, 'Chats');
+  await sam.click('.chat-line:has-text("Salut Sam")', { timeout: 20000 });
+  await sam.waitForSelector('.msg:has-text("Salut Sam")');
+  await sam.click('.talk .chat-quick .chip');
+  await sam.waitForSelector('.msg.mine');
+  /* an invitation from a lobby arrives as a card */
+  const host = await open(users.sam, { start: 't_FriendRoom01', via: 'button' });
+  await host.waitForSelector('.lobby');
+  await host.click('.lobby .btn:has-text("Invite")');
+  await host.click('.invite-friends .btn');
+  await host.waitForSelector('.invite-friends .btn:has-text("✓")');
+  await shot(host, '61-invite-friends');
+  await nina.waitForSelector('.msg-room .btn', { timeout: 10000 });
+  await shot(nina, '62-chat');
+  await nina.click('.msg-room .btn');
+  await nina.waitForSelector('.ttt-board', { timeout: 8000 });
+  await host.waitForSelector('.ttt-board', { timeout: 8000 });
+  await nina.locator('.player:has-text("Sam")').click(); /* the other player's page, from the table */
+  await nina.waitForSelector('.player-sheet .badges');
+  await onTop(nina, '.player-sheet');
+  await shot(nina, '63-player');
+  await nina.click('.player-sheet .icon-btn');
+  await nina.click('.help-btn.resign');
+  await nina.click('.give-up .btn.danger');
+  await host.waitForSelector('.sheet .result-emoji', { timeout: 8000 });
+  await wait(600);
+  await shot(host, '64-result');
+  await sam.click('.talk-head');
+  await sam.waitForSelector('.player-sheet .badges');
+  await sam.click('.player-sheet .btn:has-text("Block")');
+  await sam.click('.player-sheet .btn.danger');
+  await sam.waitForSelector('.player-sheet .btn:has-text("Unblock")');
+  await sam.click('.player-sheet .btn:has-text("Unblock")');
+  await sam.waitForSelector('.player-sheet .btn:has-text("Add friend")');
+  for (const p of [sam, nina, host]) await p.context().close();
+});
+
+await scenario('the gift of the day, a look bought and worn, a new name; news on the home screen', async () => {
+  const me = { id: 900000031, first_name: 'Robin', language_code: 'en' };
+  for (const ch of mock.state.channels.values()) ch.members.add(me.id);
+  await codeOf(me);
+  rawDatabase().prepare('UPDATE profiles SET coins = 5000 WHERE user_id = ?').run(me.id);
+  const p = await open(me);
+  await p.click('.gift.ready');
+  await p.waitForSelector('.gift:not(.ready)');
+  await wait(400);
+  await shot(p, '65-daily');
+  await p.click('.hero .chip.gold, .chip.gold');
+  await p.waitForSelector('.shop');
+  await p.locator('.shelf .item:has(.coins)').first().click();
+  await p.click('.shop > .btn');
+  await p.waitForSelector('.shop-try .avatar.face');
+  await p.click('.shop .segmented button:nth-child(2)');
+  await p.click('[data-item="crown"]');
+  await p.click('.shop > .btn');
+  await p.waitForFunction(() => !document.querySelector('.shop > .btn'));
+  await shot(p, '66-shop');
+  await p.click('.shop .segmented button:nth-child(4)');
+  await shot(p, '67-shop-table');
+  await p.goBack().catch(() => {});
+  const q = await open(me, { scheme: 'dark' });
+  await q.click('.tabbar button:nth-child(4)');
+  await q.click('.my-name');
+  await q.fill('.line-form input', 'Robin Hood');
+  await q.click('.line-form .btn');
+  await q.waitForSelector('.my-name:has-text("Robin Hood")');
+  await wait(300);
+  await shot(q, '68-profile');
+  for (const x of [p, q]) await x.context().close();
+});
+
+await scenario('a voice room and a tournament through the UI', async () => {
+  const sam = await open(users.sam);
+  await sam.click('.tabbar button:nth-child(3)');
+  await tab(sam, 'Voice');
+  await sam.click('.social .btn:has-text("Open a room")');
+  await sam.waitForSelector('.lounge');
+  const ali = await open(users.ali);
+  await ali.click('.tabbar button:nth-child(3)');
+  await tab(ali, 'صوتی');
+  await ali.click('.talk-card');
+  await ali.waitForSelector('.lounge-seat:nth-child(2):not(.empty)');
+  await ali.click('.lounge-smiles button');
+  await sam.waitForSelector('.lounge-seat em', { timeout: 6000 });
+  await shot(sam, '69-lounge');
+  await ali.click('.lounge .btn.danger');
+  await ali.waitForSelector('.social');
+  await sam.click('.lounge .btn.danger');
+  await sam.waitForSelector('.social');
+  await tab(sam, 'Cups');
+  await sam.click('.social .btn:has-text("New tournament")');
+  await onTop(sam, '.sheet');
+  await sam.click('.sheet .btn:has-text("Create")');
+  await sam.waitForSelector('.cup .seat.me');
+  await shot(sam, '70-cup');
+  const id = rawDatabase().prepare('SELECT MAX(id) AS id FROM tourneys').get().id;
+  const as = (user) => ({ initData: { user, auth_date: 1700000000 } });
+  for (const u of [users.nina, users.ali, { id: 900000032, first_name: 'Kim', language_code: 'en' }]) {
+    for (const ch of mock.state.channels.values()) ch.members.add(u.id);
+    await E.social({ do: 'cupIn', id, in: true }, as(u));
+  }
+  await sam.waitForSelector('.cup .btn:has-text("Go to my match")', { timeout: 9000 });
+  await shot(sam, '71-cup-tree');
+  await sam.click('.cup .btn:has-text("Go to my match")');
+  await sam.waitForSelector('.lobby, .room');
+  await wait(500);
+  await shot(sam, '72-cup-room');
+  for (const p of [sam, ali]) await p.context().close();
 });
 
 await scenario('no page errors, no server errors', async () => {

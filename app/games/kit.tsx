@@ -78,7 +78,7 @@ export function FourTable({ room, shown, note, crown = -1, animating, children }
         return (
           <div key={r} class={`opp opp-${SPOT[r]}${on(seat) ? ' turn' : ''}`}>
             <div class="opp-avatar">
-              <Avatar name={s?.name || '?'} size="sm" bot={s?.bot} seed={(s?.name || '') + seat} />
+              <Avatar name={s?.name || '?'} size="sm" bot={s?.bot} seed={s?.code || (s?.name || '') + seat} look={s?.look} />
               {crown === seat && <span class="crown">👑</span>}
               {on(seat) && !animating && <span class="opp-timer"><TimerRing key={room.ver} left={room.left} total={room.turnSec} size={26} /></span>}
             </div>

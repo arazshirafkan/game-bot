@@ -4,14 +4,15 @@
  *
  * callback_data: ad (panel) · ad:st (stats) · ad:lg (the Mini App's log) · ad:bc (broadcast) · ad:ch (channels) · ad:ca (add a
  * channel) · ad:cr:<id> (remove?) · ad:cy:<id> (remove!) · ad:ct (forced join on/off) · ad:x (cancel
- * an input) · bc:ok:<id> (send the draft) · bc:no:<id> (drop it) · bc:nx:<id> (next batch) ·
+ * an input) · ad:rp (reports) · ad:rm:<user> (silence for a day) · ad:rn:<user> (nothing) · ad:nw (news) · ad:nx (no news) · bc:ok:<id> (send the draft) · bc:no:<id> (drop it) · bc:nx:<id> (next batch) ·
  * bc:r:<id> (refresh) · bc:x:<id> (stop).
- * What the owner types next is set by settings.owner_state: 'ch' (a channel) or 'bc' (a broadcast).
+ * What the owner types next is set by settings.owner_state: 'ch' (a channel), 'bc' (a broadcast) or 'nw' (the news on the home screen).
  */
 import { APP_URL, GAMES, MAX_CHANNELS, OWNER_ID } from './config.js';
 import { cancelBroadcast, createDraft, currentBroadcast, getBroadcast, progress, sendBatch, setPanel, startBroadcast } from './broadcast.js';
 import { GAME_ICONS, num, t } from './i18n/index.js';
 import { bumpJoinRev, channelRef, channelTitle } from './join.js';
+import { openReports, settleReports } from './social.js';
 import * as store from './store.js';
 import { answer, appBtn, btn, call, edit, esc, send, short, tryCall } from './tg.js';
 
@@ -30,7 +31,7 @@ async function screen(ctx, place, text, rows, view) {
 
 export async function panel(ctx, lang, place = null) {
   await store.setSetting('owner_state', '');
-  const rows = [[btn(t(lang, 'admin_stats'), 'ad:st')], [btn(t(lang, 'admin_broadcast'), 'ad:bc')], [btn(t(lang, 'admin_channels'), 'ad:ch')], [btn(t(lang, 'admin_log'), 'ad:lg')]];
+  const rows = [[btn(t(lang, 'admin_stats'), 'ad:st')], [btn(t(lang, 'admin_broadcast'), 'ad:bc')], [btn(t(lang, 'admin_channels'), 'ad:ch')], [btn(t(lang, 'admin_reports'), 'ad:rp')], [btn(t(lang, 'admin_news'), 'ad:nw')], [btn(t(lang, 'admin_log'), 'ad:lg')]];
   await screen(ctx, place, t(lang, 'admin_title'), rows, 'admin');
 }
 
@@ -51,6 +52,26 @@ async function clientLogScreen(ctx, lang, place) {
   const lines = rows.map((r) => `<code>${ago(now - Number(r.at))}</code> ${esc(short(r.first_name || String(r.user_id), 12))} <b>${esc(r.kind)}</b> ${esc(short(r.data || '', 110))}`);
   const text = `${t(lang, 'admin_log_title')}\n\n${lines.length ? lines.join('\n') : '—'}`;
   await screen(ctx, place, text, [[btn(t(lang, 'admin_bc_refresh'), 'ad:lg')], back(lang)], 'admin-log');
+}
+
+/* Who was reported by whom how often, with the last things they wrote in public. */
+async function reportsScreen(ctx, lang, place) {
+  const rows = await openReports();
+  const now = store.nowSec();
+  const blocksOf = rows.map((r, i) => {
+    const mute = Number(r.muted_until) > now ? ` 🔇 ${num(lang, Math.ceil((Number(r.muted_until) - now) / 3600))}h` : '';
+    return `<b>${num(lang, i + 1)}. ${esc(short(r.nick || r.first_name || String(r.target_id), 24))}</b> ×${num(lang, Number(r.n))}${mute}\n${esc(r.reasons || '')}${r.note ? `\n<i>${esc(short(r.note, 300))}</i>` : ''}`;
+  });
+  const buttons = rows.map((r, i) => [btn(`${num(lang, i + 1)} ${t(lang, 'admin_mute')}`, `ad:rm:${r.target_id}`), btn(`${num(lang, i + 1)} ${t(lang, 'admin_dismiss')}`, `ad:rn:${r.target_id}`)]);
+  await screen(ctx, place, `${t(lang, 'admin_reports')}\n\n${blocksOf.join('\n\n') || '—'}`, [...buttons, back(lang)], 'admin-reports');
+}
+
+async function newsScreen(ctx, lang, place) {
+  const s = await store.getSettings();
+  await store.setSetting('owner_state', 'nw');
+  const rows = [[btn(t(lang, 'admin_bc_cancel'), 'ad:x')]];
+  if (s.news) rows.unshift([btn(t(lang, 'admin_news_off'), 'ad:nx')]);
+  await screen(ctx, place, `${t(lang, 'admin_news_prompt')}${s.news ? `\n\n<i>${esc(JSON.parse(s.news).text)}</i>` : ''}`, rows, 'admin-news');
 }
 
 /* ---------- broadcast ---------- */
@@ -216,6 +237,12 @@ export async function ownerMessage(ctx, lang, message, command) {
   if (command) return false;
   if (state === 'bc') await broadcastInput(ctx, lang, message);
   else if (state === 'ch') await addChannelInput(ctx, lang, message);
+  else if (state === 'nw') {
+    const text = String(message.text || '').trim().slice(0, 300);
+    if (!text) return false;
+    await store.setSettings({ news: JSON.stringify({ id: store.nowSec(), text }), owner_state: '' });
+    await send(ctx, OWNER_ID, t(lang, 'admin_news_done'), [back(lang)], 'admin-news');
+  }
   else return false;
   return true;
 }
@@ -230,7 +257,15 @@ export async function ownerCallback(ctx, lang, data, place) {
     else if (action === 'bc') await broadcastMenu(ctx, lang, place);
     else if (action === 'ch') await channelsScreen(ctx, lang, place);
     else if (action === 'lg') await clientLogScreen(ctx, lang, place);
-    else if (action === 'x') await panel(ctx, lang, place);
+    else if (action === 'rp') await reportsScreen(ctx, lang, place);
+    else if (action === 'rm' || action === 'rn') {
+      await settleReports(id, action === 'rm' ? 86400 : 0, store.nowSec());
+      await reportsScreen(ctx, lang, place);
+    } else if (action === 'nw') await newsScreen(ctx, lang, place);
+    else if (action === 'nx') {
+      await store.setSettings({ news: null, owner_state: '' });
+      await panel(ctx, lang, place);
+    } else if (action === 'x') await panel(ctx, lang, place);
     else if (action === 'ca') {
       if (await store.countChannels() >= MAX_CHANNELS) {
         await channelsScreen(ctx, lang, place, t(lang, 'admin_ch_limit', { max: MAX_CHANNELS }));

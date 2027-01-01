@@ -1,5 +1,5 @@
 // Four in a row: tap a column and the disc drops into it.
-import * as rules from '../../tgcloud/lib/games/four.js';
+import { four as rules } from '../../tgcloud/lib/games/duels.js';
 import type { BoardProps } from '../screens/Room';
 import { haptic } from '../tg';
 import { myTurn } from '../useRoom';

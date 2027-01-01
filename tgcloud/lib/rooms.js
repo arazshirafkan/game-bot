@@ -23,6 +23,11 @@
  *           players with ordinary names (guest: true) take the free seats and move at a human pace (meta.botAt).
  *           The lobby says that this can happen, and the result sheet says so when it did (`practice`).
  *
+ *   ranked  with match: a duel of two real people that moves their rating of the month (lib/social.js); nobody stands in
+ *   cup     a match of this tournament (lib/clubs.js): only the two in meta.who can take a seat
+ *   open    (voice rooms) listed for everyone
+ * A game with OPEN (the voice room `talk`) runs from the first person on: others come and go while it does.
+ *
  * What a rule module may add for games that aren't strictly one turn after another:
  *   waiting(state)            the seats that may act now (several at once)
  *   LOOSE                     moves don't need the latest version (many players act at the same moment)
@@ -38,20 +43,17 @@ import { sql } from 'sdk/db';
 import * as bg from './games/backgammon.js';
 import * as checkers from './games/checkers.js';
 import * as chess from './games/chess.js';
+import { dots, four, mancala, rps, ttt } from './games/duels.js';
 import * as domino from './games/domino.js';
-import * as dots from './games/dots.js';
-import * as four from './games/four.js';
 import * as haft from './games/haft.js';
 import * as hokm from './games/hokm.js';
 import * as ludo from './games/ludo.js';
 import { snakes } from './games/ludo.js';
-import * as mancala from './games/mancala.js';
 import * as mines from './games/mines.js';
 import * as reversi from './games/reversi.js';
-import * as rps from './games/rps.js';
 import * as sea from './games/sea.js';
-import * as ttt from './games/tictactoe.js';
 import * as yacht from './games/yacht.js';
+import { clone, logEvent } from './games/util.js';
 import { crib, gin, pasur, scat, truco } from './games/collect.js';
 import { blackjack, poker } from './games/poker.js';
 import { big2, bluff, durak, fish, maid, president, sevens } from './games/shed.js';
@@ -67,8 +69,28 @@ import { letters, wordhunt } from './games/wordplay.js';
 import { draw } from './games/draw.js';
 import { bingo, blanks, island, trivia } from './games/party.js';
 import { council, wolf } from './games/secret.js';
-import { GAME_SEATS, GRACE_SEC, HOKM_BOTS_AFTER_SEC, MATCH_GONE_SEC, MATCH_WAIT_SEC, MAX_TIMEOUTS, POINTS, RESERVE_TTL, ROOM_IDLE_TTL, ROOM_KEEP_TTL, ROOM_WAIT_TTL } from './config.js';
+import { GAME_SEATS, GRACE_SEC, HOKM_BOTS_AFTER_SEC, MATCH_GONE_SEC, MATCH_WAIT_SEC, MAX_TIMEOUTS, POINTS, RANKED_GAMES, RESERVE_TTL, ROOM_IDLE_TTL, ROOM_KEEP_TTL, ROOM_WAIT_TTL, TALK_GONE_SEC, TALK_KEEP_SEC } from './config.js';
+import { afterGame } from './social.js';
 import { bumpCounter, nowSec, recordResult } from './store.js';
+
+/* A voice room: no game, only people who talk; a tap sends a little picture to everyone. */
+const SMILES = 8;
+const talk = {
+  SEATS: 8, TURN_SEC: 0, OPEN: true, LOOSE: true, LEAVER_BECOMES_BOT: true,
+  create: () => ({ turn: -1, log: [], seq: 0 }),
+  turn: () => -1,
+  waiting: () => [],
+  act(state, seat, a) {
+    if (a?.type !== 'smile' || !Number.isInteger(a.i) || a.i < 0 || a.i >= SMILES) return { error: 'BAD_ACTION' };
+    const s = clone(state);
+    logEvent(s, { type: 'smile', seat, i: a.i });
+    return { state: s };
+  },
+  auto: () => null,
+  outcome: () => null,
+  rematch: (s) => s,
+  view: (s) => s,
+};
 
 export const MODS = {
   ttt, bg, hokm, ludo, chess, reversi, dots, rps, haft, checkers, domino, sea, four, mancala, yacht, mines,
@@ -77,7 +99,7 @@ export const MODS = {
   pool, darts, bowling, golf, penalty, hoops, carrom, archery, tanks, arena, cups, skee, slide,
   letters, wordhunt, estate, realm, gems, polys, go, legion,
   draw, trivia, bingo, blanks, island, wolf, council,
-  snakes, mill, walls,
+  snakes, mill, walls, talk,
 };
 
 const ID_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -114,9 +136,14 @@ export async function loadRoom(id) {
 }
 
 /* The choices made before a game, checked. `match` rooms are found by comparing this text, so the order is fixed. */
-export function roomOpts(game, { size, voice, match } = {}) {
+export function roomOpts(game, { size, voice, match, ranked, open } = {}) {
   const [min, max] = GAME_SEATS[game];
   const out = {};
+  if (game === 'talk') return { voice: true, ...(open === true ? { open: true } : {}) };
+  if (ranked === true) {
+    if (!match || !RANKED_GAMES.includes(game)) throw new RoomError('BAD_OPTS');
+    return { match: true, ranked: true, size: 2 };
+  }
   if (match) out.match = true;
   if (size !== undefined || match) {
     const n = size === undefined ? max : size;
@@ -137,9 +164,9 @@ export function slotsOf(room) {
 
 /* The waiting rooms of people who look for exactly these opponents, oldest first. */
 export async function matchRooms(game, opts, t) {
-  const rows = await db.all(sql`SELECT id, created_at FROM rooms WHERE status = 'waiting' AND updated_at > ${t - MATCH_GONE_SEC}
+  const rows = await db.all(sql`SELECT id, created_at, seats FROM rooms WHERE status = 'waiting' AND updated_at > ${t - MATCH_GONE_SEC}
     AND game = ${game} AND opts = ${JSON.stringify(opts)} ORDER BY created_at, id LIMIT 5`);
-  return rows.map((r) => ({ id: r.id, createdAt: Number(r.created_at) }));
+  return rows.map((r) => ({ id: r.id, createdAt: Number(r.created_at), people: JSON.parse(r.seats).filter((s) => s && !s.bot).map((s) => s.id) }));
 }
 
 /* Deletes or closes a few old rooms (called when a room is created). */
@@ -147,7 +174,8 @@ async function sweep(t) {
   await db.run(sql`DELETE FROM rooms WHERE id IN (SELECT id FROM rooms WHERE status = 'waiting' AND updated_at < ${t - ROOM_WAIT_TTL} LIMIT 20)`);
   await db.run(sql`DELETE FROM rooms WHERE id IN (SELECT id FROM rooms WHERE status IN ('finished', 'expired') AND updated_at < ${t - ROOM_KEEP_TTL} LIMIT 20)`);
   await db.run(sql`DELETE FROM voice_signals WHERE id IN (SELECT id FROM voice_signals WHERE at < ${t - 600} LIMIT 200)`);
-  await db.run(sql`DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE at < ${t - ROOM_KEEP_TTL} LIMIT 200)`);
+  await db.run(sql`DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE at < ${t - ROOM_KEEP_TTL} AND substr(room, 2, 1) <> ':' LIMIT 200)`);
+  await db.run(sql`DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE at < ${t - TALK_KEEP_SEC} LIMIT 50)`);
   await db.run(sql`UPDATE rooms SET status = 'expired', ver = ver + 1 WHERE id IN (SELECT id FROM rooms WHERE status = 'playing' AND updated_at < ${t - ROOM_IDLE_TTL} LIMIT 20)`);
 }
 
@@ -264,7 +292,9 @@ function matchTick(room, userId, t, rng) {
     return null;
   });
   const free = slotsOf(room).find((i) => room.seats[i] === null);
-  if (free !== undefined && humans(room).length && t >= (room.meta.fillAt || Infinity)) {
+  /* nobody stands in while someone may be gone: else the game would begin without them */
+  const sure = room.seats.every((s) => !s || s.bot || t - (s.seen || 0) <= 6);
+  if (free !== undefined && !room.opts.ranked && sure && humans(room).length && t >= (room.meta.fillAt || Infinity)) {
     seatGuest(room, free, t, rng);
     room.meta = { ...room.meta, fillAt: t + pause(rng) };
     changed = true;
@@ -272,6 +302,27 @@ function matchTick(room, userId, t, rng) {
   if (changed && ready(room)) {
     start(room, rng, t);
     advance(room, t, rng);
+  }
+  return changed;
+}
+
+/* A running voice room: who hasn't asked for a while has gone; the last one out closes it. */
+function openTick(room, userId, t) {
+  let changed = false;
+  room.seats = room.seats.map((s) => {
+    if (!s) return s;
+    if (s.id === userId) {
+      if (t - s.seen < 8) return s;
+      changed = true;
+      return { ...s, seen: t };
+    }
+    if (t - s.seen <= TALK_GONE_SEC) return s;
+    changed = true;
+    return null;
+  });
+  if (!humans(room).length) {
+    room.status = 'expired';
+    return true;
   }
   return changed;
 }
@@ -318,6 +369,11 @@ function finish(room, result) {
  */
 function forfeit(room, seat) {
   const mod = MODS[room.game];
+  if (mod.OPEN) {
+    room.seats[seat] = null;
+    if (!humans(room).length) room.status = 'expired';
+    return;
+  }
   if (mod.LEAVER_BECOMES_BOT || (room.game === 'hokm' && room.state.active.length === 3)) {
     room.seats[seat] = { id: -(seat + 1), name: room.seats[seat].name, bot: true, left: true };
     room.meta.timeouts[seat] = 0;
@@ -416,6 +472,13 @@ async function record(room) {
     }
   }
   await bumpCounter(`played_${room.game}`);
+  /* quests, coins and the rating; what each one gained is added to the room for the result sheet */
+  const people = isRated(room);
+  room.meta.gain = await afterGame({
+    game: room.game, ranked: !!room.opts.ranked, winners: res.winners, draw: res.draw, people,
+    seats: hs.filter((i) => res.forfeit !== i || people).map((i) => ({ id: room.seats[i].id, seat: i })),
+  }, nowSec());
+  await save(room);
 }
 
 /*
@@ -445,13 +508,14 @@ export function view(room, userId, t) {
   const meta = room.meta || {};
   const out = {
     id: room.id, game: room.game, status: room.status, ver: room.ver, you: seat, creator: leader(room) === userId,
-    seats: room.seats.map((s) => (s ? { name: s.name, bot: !!s.bot && !s.guest, me: !s.bot && s.id === userId, here: present(s) } : null)),
+    seats: room.seats.map((s) => (s ? { name: s.name, bot: !!s.bot && !s.guest, me: !s.bot && s.id === userId, here: present(s), code: s.code || null, look: s.look || null } : null)),
     slots: slotsOf(room),
     opts: room.opts, left: room.deadline ? Math.max(0, room.deadline - t) : 0,
     turnSec: room.state ? secsOf(mod, room.state) : mod.TURN_SEC, open: room.status === 'playing' && mod.waiting ? mod.waiting(room.state) : null,
     result: meta.result || null, practice: room.status === 'finished' && !!meta.result && !isRated(room), inChat: !!room.chat,
     rematch: { votes: (meta.rematch || []).length, needed: humans(room).length, mine: (meta.rematch || []).includes(userId) },
     state: room.state ? mod.view(room.state, seat) : null,
+    gain: (room.status === 'finished' && seat >= 0 && meta.gain && meta.gain[seat]) || null,
   };
   if (room.status === 'waiting') {
     const here = room.seats.filter(present).length;
@@ -464,6 +528,8 @@ export function view(room, userId, t) {
 /* ---------- what players do ---------- */
 
 export const playerName = (u) => String(u.first_name || u.username || 'Player').slice(0, 32);
+/* The seat of a person who is here; `user` may carry the looks they chose (asSeat in social.js). */
+const seated = (user, t) => ({ id: user.id, name: playerName(user), here: true, at: t, ...(user.code ? { code: user.code, look: user.look } : {}) });
 const nameOf = playerName;
 
 /*
@@ -478,14 +544,25 @@ export function joinChange(user, chat, rng, t, out = {}) {
     const mine = seatOf(room, user.id);
     if (mine >= 0) {
       if (room.seats[mine].here === false) {
-        room.seats[mine] = { id: user.id, name: nameOf(user), here: true, at: t };
+        room.seats[mine] = seated(user, t);
         changed = true;
       }
+    } else if (MODS[room.game].OPEN && ['waiting', 'playing'].includes(room.status)) {
+      if (room.status === 'playing') openTick(room, 0, t);
+      const free = slotsOf(room).find((i) => room.seats[i] === null);
+      if (free !== undefined) {
+        room.status = room.state ? 'playing' : 'waiting';
+        room.seats[free] = { ...seated(user, t), seen: t };
+        if (room.status === 'waiting') start(room, rng, t);
+      }
+      changed = true;
+    } else if (room.status === 'waiting' && (room.meta.who ? !room.meta.who.includes(user.id) : (room.meta.out || []).includes(user.id))) {
+      if (!room.meta.who) throw new RoomError('PUT_OUT');
     } else if (room.status === 'waiting') {
       if (dropStale(room, t)) changed = true;
       const free = slotsOf(room).find((i) => room.seats[i] === null);
       if (free !== undefined) {
-        room.seats[free] = { id: user.id, name: nameOf(user), here: true, at: t };
+        room.seats[free] = seated(user, t);
         if (room.opts.match) {
           room.seats[free].seen = t;
           room.meta = { ...room.meta, fillAt: t + MATCH_WAIT_SEC + Math.floor(rng() * 5) };
@@ -542,6 +619,7 @@ export function moveChange(userId, action, clientVer, rng, t, out) {
 export function tickChange(rng, t, userId = 0) {
   return (room) => {
     if (room.status === 'waiting') return matchTick(room, userId, t, rng);
+    if (room.status === 'playing' && MODS[room.game].OPEN) return openTick(room, userId, t);
     if (room.status === 'playing' && room.updatedAt < t - ROOM_IDLE_TTL) {
       room.status = 'expired';
       room.deadline = 0;
@@ -580,7 +658,16 @@ export function actionChange(userId, input, rng, t) {
         room.seats[seat] = null;
         return true;
       }
+      case 'out': {
+        /* whoever opened the room sends someone away; they can't come back to it */
+        const s = room.seats[input.seat];
+        if (room.status !== 'waiting' || room.opts.match || room.meta.who || leader(room) !== userId || !s || s.bot || s.id === userId) throw new RoomError('NOT_CREATOR');
+        room.seats[input.seat] = null;
+        room.meta = { ...room.meta, out: (room.meta.out || []).concat([s.id]) };
+        return true;
+      }
       case 'opts': {
+        if (room.opts.cup) throw new RoomError('BAD_OPTS');
         if (room.status !== 'waiting' || leader(room) !== userId) throw new RoomError('NOT_CREATOR');
         if (room.opts.match) throw new RoomError('BAD_OPTS');
         if (input.voice !== undefined) {
@@ -626,7 +713,7 @@ export function actionChange(userId, input, rng, t) {
       }
       case 'bots': {
         /* bots take every seat nobody has opened; in Hokm only after the wait for real players */
-        if (room.status !== 'waiting' || room.opts.match) throw new RoomError('BAD_ACTION');
+        if (room.status !== 'waiting' || room.opts.match || room.opts.cup) throw new RoomError('BAD_ACTION');
         if (leader(room) !== userId || seat < 0) throw new RoomError('NOT_CREATOR');
         if (room.game === 'hokm' && slotsOf(room).length === 4 && t < room.createdAt + HOKM_BOTS_AFTER_SEC) throw new RoomError('TOO_EARLY');
         let k = 0;
@@ -643,7 +730,7 @@ export function actionChange(userId, input, rng, t) {
         return true;
       }
       case 'rematch': {
-        if (room.status !== 'finished' || seat < 0) throw new RoomError('NOT_FINISHED');
+        if (room.status !== 'finished' || seat < 0 || room.opts.cup) throw new RoomError('NOT_FINISHED');
         const votes = room.meta.rematch || [];
         if (votes.includes(userId)) return false;
         room.meta.rematch = votes.concat([userId]);

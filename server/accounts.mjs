@@ -117,6 +117,41 @@ export function unlinkTelegram(telegramId) {
   });
 }
 
+/* The tables of lib/social.js and lib/clubs.js. The Telegram player keeps their own code, name and looks. */
+function mergePeople(from, to) {
+  const old = get('SELECT * FROM profiles WHERE user_id = ?', from);
+  const kept = get('SELECT * FROM profiles WHERE user_id = ?', to);
+  if (old && !kept) run('UPDATE profiles SET user_id = ? WHERE user_id = ?', to, from);
+  else if (old) {
+    const all = (k) => JSON.stringify([...new Set([...JSON.parse(kept[k]), ...JSON.parse(old[k])].map((x) => JSON.stringify(x)))].map((x) => JSON.parse(x)));
+    run('UPDATE profiles SET coins = coins + ?, xp = xp + ?, done = done + ?, cups = cups + ?, best_streak = MAX(best_streak, ?), muted_until = MAX(muted_until, ?), items = ?, honors = ? WHERE user_id = ?',
+      old.coins, old.xp, old.done, old.cups, old.best_streak, old.muted_until, all('items'), all('honors'), to);
+    run('DELETE FROM profiles WHERE user_id = ?', from);
+  }
+  /* where both have a row for the same thing, the Telegram player's stays */
+  for (const [table, cols] of [['ratings', ['user_id']], ['friends', ['user_id', 'friend_id']], ['blocks', ['user_id', 'target_id']], ['club_members', ['user_id']], ['reports', ['user_id', 'target_id']], ['duels', ['a', 'b']], ['clubs', ['owner']]]) {
+    for (const c of cols) {
+      run(`UPDATE OR IGNORE ${table} SET ${c} = ? WHERE ${c} = ?`, to, from);
+      if (!['clubs', 'duels'].includes(table)) run(`DELETE FROM ${table} WHERE ${c} = ?`, from);
+    }
+  }
+  run('DELETE FROM friends WHERE user_id = friend_id');
+  run('DELETE FROM blocks WHERE user_id = target_id');
+  run('UPDATE clubs SET members = (SELECT count(*) FROM club_members WHERE club = clubs.id)');
+  for (const c of rawDatabase().prepare("SELECT id, creator, players FROM tourneys WHERE status <> 'closed'").all()) {
+    const players = JSON.parse(c.players);
+    if (!players.includes(from) || players.includes(to)) continue;
+    run('UPDATE tourneys SET players = ?, creator = ?, ver = ver + 1 WHERE id = ?', JSON.stringify(players.map((x) => (x === from ? to : x))), c.creator === from ? to : c.creator, c.id);
+  }
+  /* the chats between two friends are named after their ids */
+  for (const { room } of rawDatabase().prepare("SELECT DISTINCT room FROM messages WHERE room LIKE 'd:%'").all()) {
+    const ids = room.split(':').slice(1).map(Number);
+    if (!ids.includes(from)) continue;
+    const [a, b] = ids.map((x) => (x === from ? to : x));
+    run('UPDATE messages SET room = ? WHERE room = ?', `d:${Math.min(a, b)}:${Math.max(a, b)}`, room);
+  }
+}
+
 /* Moves everything the website player `from` has to the Telegram player `to` (inside a transaction). */
 function mergePlayer(from, to) {
   run(`INSERT INTO stats (user_id, game, played, wins, losses, draws, score, updated_at)
@@ -130,6 +165,7 @@ function mergePlayer(from, to) {
   run('DELETE FROM codeword WHERE user_id = ?', from);
   run('UPDATE fusion_runs SET user_id = ? WHERE user_id = ?', to, from);
   run('UPDATE messages SET user_id = ? WHERE user_id = ?', to, from);
+  mergePeople(from, to);
   const swap = (id) => (id === from ? to : id);
   for (const r of rawDatabase().prepare("SELECT id, creator, seats, meta FROM rooms WHERE status <> 'expired' AND instr(seats, ?) > 0").all(String(from))) {
     const seats = JSON.parse(r.seats);
@@ -137,7 +173,7 @@ function mergePlayer(from, to) {
     if (seats.some((s) => s && s.id === to)) continue;
     const meta = JSON.parse(r.meta);
     for (const s of seats) if (s) s.id = swap(s.id);
-    for (const k of ['rematch', 'pinged']) if (Array.isArray(meta[k])) meta[k] = meta[k].map(swap);
+    for (const k of ['rematch', 'pinged', 'out', 'who']) if (Array.isArray(meta[k])) meta[k] = meta[k].map(swap);
     run('UPDATE rooms SET creator = ?, seats = ?, meta = ?, ver = ver + 1 WHERE id = ?', swap(r.creator), JSON.stringify(seats), JSON.stringify(meta), r.id);
   }
   run('DELETE FROM users WHERE user_id = ?', from);

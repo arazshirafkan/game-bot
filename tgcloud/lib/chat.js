@@ -20,9 +20,10 @@ export function cleanText(s) {
   return Array.from(text).slice(0, CHAT_MAX).join('');
 }
 
-/* Messages after `id`, oldest first (at most the last 60). */
+/* Messages after `id`, oldest first (at most the last 60); not those of people the reader has blocked. */
 export async function messagesAfter(room, id, userId) {
-  const rows = await db.all(sql`SELECT id, user_id, name, seat, text, phrase, at FROM messages WHERE room = ${room} AND id > ${id} ORDER BY id DESC LIMIT 60`);
+  const rows = await db.all(sql`SELECT id, user_id, name, seat, text, phrase, at FROM messages WHERE room = ${room} AND id > ${id}
+    AND user_id NOT IN (SELECT target_id FROM blocks WHERE user_id = ${userId}) ORDER BY id DESC LIMIT 60`);
   return rows.reverse().map((m) => ({
     id: Number(m.id), me: Number(m.user_id) === userId, name: m.name, seat: Number(m.seat), text: m.text, phrase: Number(m.phrase), at: Number(m.at),
   }));

@@ -144,7 +144,7 @@ export default function Ludo({ room, busy, move }: BoardProps) {
           const home = (st.pos[seat] as number[]).filter((p) => p === rules.HOME).length;
           return (
             <div key={seat} class={`ludo-player${on ? ' on' : ''}`} style={{ '--c': COLORS[seat] } as Record<string, string>}>
-              <Avatar name={s?.name || '?'} size="sm" bot={s?.bot} seed={(s?.name || '') + seat} />
+              <Avatar name={s?.name || '?'} size="sm" bot={s?.bot} seed={s?.code || (s?.name || '') + seat} look={s?.look} />
               <div class="player-name">
                 <b class="ellipsis">{s?.me ? t('lobby_you') : seatName(s, t, n)}</b>
                 <span>{t('ludo_home', { n: home })}</span>

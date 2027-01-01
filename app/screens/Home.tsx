@@ -5,6 +5,8 @@ import { BEST_GAMES, CATEGORIES, GAMES, seatsText, SOLO_GAMES, useApp } from '..
 import { n, t } from '../i18n';
 import { call, haptic } from '../tg';
 import { Avatar, GameArt, GameCover, Icon } from '../ui';
+import { Coins, mine } from '../social';
+import { Daily, News } from './Daily';
 import { Setup } from './Setup';
 
 const RECENT = 'recent';
@@ -14,7 +16,8 @@ const recent = (): string[] => {
 const plain = (s: string) => s.toLowerCase().replace(/[\u200c\s]+/g, ' ').replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/ё/g, 'е').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 export function Home() {
-  const { me, go } = useApp();
+  const { me, go, setTab } = useApp();
+  const page = mine.use();
   const [games, setGames] = useState<Record<string, { score: number; played: number }>>({});
   const [setup, setSetup] = useState('');
   const [cat, setCat] = useState('all');
@@ -43,13 +46,13 @@ export function Home() {
   return (
     <div class="screen-in">
       <header class="home-head">
-        <Avatar name={me.name} seed={me.id} />
+        <button class="person-face" aria-label={t('tab_profile')} onClick={() => { haptic.tap(); setTab('profile'); }}><Avatar name={page?.name || me.name} look={page?.look} seed={page?.code || me.id} /></button>
         <div class="ellipsis">
           <div class="hint">{t('app_name')}</div>
-          <h2 class="ellipsis">{t('hello', { name: me.name })}</h2>
+          <h2 class="ellipsis">{t('hello', { name: page?.name || me.name })}</h2>
         </div>
         <div class="spacer" />
-        <span class="chip gold">⭐ {t('points_short', { n: points })}</span>
+        {page ? <button class="chip gold" aria-label={t('so_shop')} onClick={() => { haptic.tap(); go({ name: 'shop' }); }}><Coins n={page.coins} /></button> : <span class="chip gold">⭐ {t('points_short', { n: points })}</span>}
       </header>
 
       <button class="hero" onClick={() => go({ name: 'solo', game: 'codeword' })}>
@@ -61,6 +64,9 @@ export function Home() {
         </div>
         <GameArt game="codeword" size={104} />
       </button>
+
+      <News />
+      <Daily />
 
       <label class="search">
         <Icon name="search" size={18} />

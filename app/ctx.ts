@@ -6,11 +6,14 @@ import { BEST_GAMES as CONFIG_BEST_GAMES, CATEGORIES as CONFIG_CATEGORIES, GAMES
 export type Me = { id: number; name: string; lang: string; owner: boolean };
 /* The Google account the player signed in with (only on the own server). */
 export type Account = { email: string; web: boolean; telegram: boolean };
-export type Tab = 'home' | 'ranks' | 'profile' | 'settings';
+export type Tab = 'home' | 'ranks' | 'social' | 'profile' | 'settings';
 export type Route =
   | { name: 'tabs'; tab: Tab }
   | { name: 'room'; game: string; room: string }
   | { name: 'solo'; game: string }
+  | { name: 'chat'; ch: string; title: string } /* lib/clubs.js: l, d:<code>, g:<group> */
+  | { name: 'cup'; id: number }
+  | { name: 'shop' }
   | { name: 'broadcast' };
 
 export type Ctx = {

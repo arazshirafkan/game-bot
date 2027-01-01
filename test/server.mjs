@@ -286,6 +286,19 @@ await scenario('signing in to Telegram with the website\'s Google account brings
   d.close();
   const open = await sam.call('createRoom', { game: 'four' });
   const bob = miniApp(TG.bob);
+  /* people: both have a friend in Ali, coins, and a word said to him */
+  const ali = miniApp(TG.ali);
+  const who = async (x) => (await x.call('social', { do: 'me' })).code;
+  const [cs, ca] = [await who(sam), await who(ali)];
+  const cb = 'BOBS2345';
+  await sam.call('social', { do: 'friend', code: ca });
+  await ali.call('social', { do: 'friend', code: cs });
+  const e = db(); /* Bob has played before, when Google wasn't asked for */
+  e.prepare("INSERT INTO profiles (user_id, code, coins) VALUES (?, ?, 30)").run(TG.bob.id, cb);
+  for (const [a, b] of [[TG.bob.id, TG.ali.id], [TG.ali.id, TG.bob.id]]) e.prepare("INSERT INTO friends (user_id, friend_id, at) VALUES (?, ?, 1)").run(a, b);
+  e.close();
+  await sam.call('social', { do: 'say', ch: `d:${ca}`, text: 'from the website' });
+  const coins = (await sam.call('social', { do: 'me' })).coins + 30;
   const { url } = await bob.call('authLink', { lang: 'en' });
   assert.equal((await link(url, 'sam')).status, 200);
   const games = query('SELECT game, played, wins, score FROM stats WHERE user_id = ? ORDER BY game', TG.bob.id);
@@ -295,6 +308,11 @@ await scenario('signing in to Telegram with the website\'s Google account brings
   assert.equal((await sam.call('boot')).me.id, TG.bob.id, 'the browser stays signed in, as the Telegram player');
   assert.equal((await sam.call('getState', { room: open.id, since: -1 })).you, 0, 'the open room came along');
   assert.equal((await bob.call('getState', { room: open.id, since: -1 })).you, 0);
+  const now = await bob.call('social', { do: 'me' });
+  assert.deepEqual([now.code, now.coins, now.friends], [cb, coins, 1], 'the code of the Telegram player, the coins of both');
+  assert.deepEqual((await ali.call('social', { do: 'friends' })).friends.map((f) => f.code), [cb]);
+  assert.deepEqual((await bob.call('social', { do: 'read', ch: `d:${ca}`, after: 0 })).chat.map((m) => m.text), ['from the website']);
+  await refused(ali.call('social', { do: 'player', code: cs }), 'BAD_PLAYER');
 });
 
 await scenario('signing out: the browser alone; from the Mini App, Google is disconnected everywhere', async () => {

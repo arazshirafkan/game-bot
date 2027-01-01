@@ -3,11 +3,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as chess from '../../tgcloud/lib/games/chess.js';
-import * as dots from '../../tgcloud/lib/games/dots.js';
+import { dots } from '../../tgcloud/lib/games/duels.js';
 import * as ludo from '../../tgcloud/lib/games/ludo.js';
 import * as reversi from '../../tgcloud/lib/games/reversi.js';
-import * as rps from '../../tgcloud/lib/games/rps.js';
-import * as ttt from '../../tgcloud/lib/games/tictactoe.js';
+import { rps } from '../../tgcloud/lib/games/duels.js';
+import { ttt } from '../../tgcloud/lib/games/duels.js';
 import { seeded } from '../../tgcloud/lib/games/util.js';
 
 const sq = (name) => (8 - Number(name[1])) * 8 + (name.charCodeAt(0) - 97);
