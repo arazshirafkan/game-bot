@@ -35,6 +35,8 @@
  *   turnSec(state)            how long the current clock runs, if not TURN_SEC
  *   expire(state, rng)        what happens when the clock runs out, as a whole (null: seat by seat)
  *   tick(state, sec, rng)     called on every request, `sec` seconds into the clock (bots that take their time)
+ *   act(…, sec)                gets the same seconds as a fifth argument (games/arcade.js)
+ *   outcome().coop            all play together against the game: it counts as soon as two people were there
  *   BOT_FILL                  how many players "fill with bots" makes, if fewer than SEATS
  *   chatOk(state, seat, text) false while this player may not write that in the room's chat
  */
@@ -57,17 +59,18 @@ import { clone, logEvent } from './games/util.js';
 import { crib, gin, pasur, scat, truco } from './games/collect.js';
 import { blackjack, poker } from './games/poker.js';
 import { big2, bluff, durak, fish, maid, president, sevens } from './games/shed.js';
-import { hearts, predict, shelem, spades } from './games/tricks.js';
+import { baloot, hearts, predict, shelem, spades } from './games/tricks.js';
 import { archery, cups, darts, hoops, penalty, skee } from './games/aim.js';
 import { bowling, golf } from './games/lanes.js';
-import { carrom, pool, slide } from './games/pool.js';
+import { carrom, cut, flick, nine, pool, slide } from './games/pool.js';
+import { bounce, clash, march, pairs, quest, stacks } from './games/arcade.js';
 import { arena, tanks } from './games/tanks.js';
 import { go, mill, polys, walls } from './games/boards.js';
 import { estate } from './games/estate.js';
 import { gems, legion, realm } from './games/war.js';
-import { letters, wordhunt } from './games/wordplay.js';
+import { letters, quartet, wordhunt } from './games/wordplay.js';
 import { draw } from './games/draw.js';
-import { bingo, blanks, island, trivia } from './games/party.js';
+import { bingo, blanks, island, quips, trivia } from './games/party.js';
 import { council, wolf } from './games/secret.js';
 import { GAME_SEATS, GRACE_SEC, HOKM_BOTS_AFTER_SEC, MATCH_GONE_SEC, MATCH_WAIT_SEC, MAX_TIMEOUTS, POINTS, RANKED_GAMES, RESERVE_TTL, ROOM_IDLE_TTL, ROOM_KEEP_TTL, ROOM_WAIT_TTL, TALK_GONE_SEC, TALK_KEEP_SEC } from './config.js';
 import { afterGame } from './social.js';
@@ -96,6 +99,7 @@ export const MODS = {
   ttt, bg, hokm, ludo, chess, reversi, dots, rps, haft, checkers, domino, sea, four, mancala, yacht, mines,
   hearts, spades, shelem, big2, bluff, maid, fish, gin, pasur, crib, truco, poker,
   durak, president, sevens, blackjack, predict, scat,
+  nine, cut, flick, baloot, quartet, quips, pairs, clash, stacks, bounce, march, quest,
   pool, darts, bowling, golf, penalty, hoops, carrom, archery, tanks, arena, cups, skee, slide,
   letters, wordhunt, estate, realm, gems, polys, go, legion,
   draw, trivia, bingo, blanks, island, wolf, council,
@@ -437,7 +441,7 @@ export function advance(room, t, rng = Math.random) {
         continue; /* a bot sits there now */
       }
     }
-    const r = mod.act(room.state, seat, mod.auto(room.state, seat, rng), rng);
+    const r = mod.act(room.state, seat, mod.auto(room.state, seat, rng), rng, t - (room.meta.clockAt || t));
     if (r.error) {
       console.error(`advance: ${room.game} auto action refused: ${r.error}`);
       break;
@@ -457,6 +461,7 @@ export function advance(room, t, rng = Math.random) {
 function isRated(room) {
   const res = room.meta.result;
   const hs = humans(room);
+  if (res.coop) return hs.length >= 2;
   return res.draw ? hs.length >= 2 : res.winners.some((i) => hs.includes(i)) && hs.some((i) => !res.winners.includes(i));
 }
 
@@ -602,7 +607,7 @@ export function moveChange(userId, action, clientVer, rng, t, out) {
       return true;
     }
     if (room.status !== 'playing') throw new RoomError('NOT_PLAYING');
-    const r = mod.act(room.state, seat, action, rng);
+    const r = mod.act(room.state, seat, action, rng, t - (room.meta.clockAt || t));
     if (r.error) {
       out.error = r.error;
       throw new RoomError(r.error);

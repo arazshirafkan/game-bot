@@ -20,7 +20,7 @@ export async function updateInvite(ctx, room) {
   if (room.status === 'playing') text = t(lang, 'inline_playing', base);
   else if (room.status === 'finished') {
     const res = room.meta.result || { winners: [], draw: true };
-    text = res.draw ? t(lang, 'inline_draw', base) : t(lang, 'inline_won', { ...base, winners: names(room, res.winners) });
+    text = res.draw ? t(lang, 'inline_draw', base) : res.coop && !res.winners.length ? t(lang, 'inline_lost', base) : t(lang, 'inline_won', { ...base, winners: names(room, res.winners) });
     label = t(lang, 'inline_play_again'); /* same room: a rematch there edits this message again */
   } else if (room.status === 'expired') {
     text = t(lang, 'inline_expired', base);

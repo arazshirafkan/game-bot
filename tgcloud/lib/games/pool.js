@@ -1,19 +1,25 @@
 /*
- * Eight-ball pool, carrom and glow discs, for two. Pure; the shots run in physics.js.
+ * Eight-ball and nine-ball pool, three-way pool, carrom, glow discs and flick football. Pure; the shots run in physics.js.
  *
  * Pool: the first ball you legally pocket decides your group (1–7 or 9–15); clear it, then the eight wins.
  *   Pocket the eight too early, or together with the cue ball: you lose. A foul (hitting the wrong ball or
  *   none, or the cue ball in a pocket) gives the other player the cue ball to place anywhere.
+ * Nine-ball: the lowest ball has to be hit first; any ball may go down, and whoever pockets the nine wins.
+ * Three-way pool (cut), for three: everyone owns five balls and shoots at the others'. Whose balls are all gone is
+ *   out; the last one with a ball wins. After a foul the two others each get a ball back.
  * Carrom: flick the striker from your line. Nine pieces each and the red queen; pocket the queen and then
  *   one of your own (in the same turn or the next shot) to keep her. Pocketing the striker costs a piece.
  *   The first to clear their pieces wins, but not before somebody has kept the queen.
  * Glow discs: slide your discs by turns onto the rings; the inner ring counts most, and discs can be knocked
  *   away. Four discs each, three rounds.
  *
+ * Flick football: five discs each and a ball; by turns flick one of your own. First to three goals; after forty flicks
+ *   the one in front. Before the start each chooses how the discs stand, and after a goal they stand so again.
+ *
  * state: balls [[id, x, y]], turn, phase, … and in the log { type: 'shot', seat, from: [[id, x, y]], ball, v }:
  * what the Mini App needs to show the shot by running the same simulation.
  */
-import { anySeat, rules } from './cards.js';
+import { anySeat, leaders, nextSeat, rules } from './cards.js';
 import { r2, run } from './physics.js';
 import { clone, logEvent, randInt, shuffle } from './util.js';
 
@@ -51,11 +57,82 @@ function rack(rng) {
   for (let row = 0; row < 5; row += 1) for (let i = 0; i <= row; i += 1) out.push([order[k++], r2(140 + row * 5.1), r2(50 + (i - row / 2) * 5.9)]);
   return out;
 }
+/* nine balls in a diamond: the one in front, the nine in the middle */
+function diamond(rng) {
+  const order = shuffle([2, 3, 4, 5, 6, 7, 8], rng);
+  order.unshift(1);
+  order.splice(4, 0, 9);
+  const out = [[0, 50, 50]];
+  let k = 0;
+  [1, 2, 3, 2, 1].forEach((n, row) => { for (let i = 0; i < n; i += 1) out.push([order[k++], r2(140 + row * 5.1), r2(50 + (i - (n - 1) / 2) * 5.9)]); });
+  return out;
+}
+/* the balls of a seat: from, to */
+export const cutRange = (seat) => [seat * 5 + 1, seat * 5 + 5];
+export const cutOwner = (id) => (id ? Math.floor((id - 1) / 5) : -1);
 /* What a player may hit first. */
 export function targets(s, seat) {
+  if (s.kind === 'nine') return s.balls.filter(([id]) => id !== 0).slice(0, 1); /* the balls are kept in order */
+  if (s.kind === 'cut') return s.balls.filter(([id]) => id !== 0 && cutOwner(id) !== seat);
   const g = s.group[seat];
   const left = s.balls.filter(([id]) => id !== 0 && (g ? groupOf(id) === g : id !== 8));
   return left.length ? left : s.balls.filter(([id]) => id === 8);
+}
+
+/* Where the white ball lies after a shot, and a ball that comes back. */
+function settleCue(s, sim) {
+  s.balls = pack(sim.balls);
+  const scratch = !s.balls.some(([id]) => id === 0);
+  if (scratch) {
+    let y = 50;
+    while (!free(s.balls, 50, y, R) && y < 92) y += 3;
+    s.balls.unshift([0, 50, y]);
+  }
+  s.balls.sort((a, b) => a[0] - b[0]);
+}
+function spotBall(s, id) {
+  let x = 150;
+  while (!free(s.balls, x, 50, R) && x < 195) x += 1;
+  s.balls.push([id, x, 50]);
+  s.balls.sort((a, b) => a[0] - b[0]);
+}
+const firstHit = (sim) => { const e = sim.events.find((x) => x.t === 'hit' && (x.a === 0 || x.b === 0)); return e ? (e.a === 0 ? e.b : e.a) : null; };
+function nineRules(s, seat, sim) {
+  const low = targets(s, seat)[0][0];
+  const hit = firstHit(sim);
+  const down = sim.events.filter((e) => e.t === 'in').map((e) => e.a);
+  const foul = down.includes(0) ? 'scratch' : hit === null ? 'none' : hit !== low ? 'wrong' : '';
+  settleCue(s, sim);
+  s.breaking = false;
+  s.hand = !!foul;
+  if (down.includes(9) && foul) spotBall(s, 9);
+  logEvent(s, { type: 'end', seat, down, foul });
+  s.left = s.balls.length - 1;
+  if (down.includes(9) && !foul) { s.w = [seat]; s.turn = -1; return; }
+  s.turn = foul || !down.length ? 1 - seat : seat;
+}
+function cutRules(s, seat, sim) {
+  const hit = firstHit(sim);
+  const down = sim.events.filter((e) => e.t === 'in').map((e) => e.a);
+  const foul = down.includes(0) ? 'scratch' : hit === null ? 'none' : '';
+  settleCue(s, sim);
+  s.breaking = false;
+  s.hand = !!foul;
+  const count = () => s.active.map((i) => s.balls.filter(([id]) => cutOwner(id) === i).length);
+  if (foul) {
+    for (const i of s.active) {
+      if (i === seat || s.out.includes(i)) continue;
+      const back = [1, 2, 3, 4, 5].map((k) => i * 5 + k).find((id) => !s.balls.some((b) => b[0] === id));
+      if (back) spotBall(s, back);
+    }
+  }
+  logEvent(s, { type: 'end', seat, down, foul });
+  s.left = count();
+  const standing = s.active.filter((i) => s.left[i] && !s.out.includes(i));
+  for (const i of s.active) if (!s.left[i] && !s.out.includes(i)) { s.out.push(i); logEvent(s, { type: 'out', seat: i }); }
+  if (standing.length < 2) { s.w = standing.length ? standing : [seat]; s.turn = -1; return; }
+  const good = !foul && down.some((id) => id && cutOwner(id) !== seat) && standing.includes(seat);
+  s.turn = good ? seat : nextSeat(s.active, seat, 1, (i) => standing.includes(i));
 }
 
 /* Applies the rules to a finished shot. */
@@ -103,14 +180,21 @@ function poolRules(s, seat, sim) {
   s.left = s.group.map((g) => (g ? s.balls.filter(([id]) => groupOf(id) === g).length : 7));
 }
 
-export const pool = rules({
-  SEATS: 2,
-  LEAVER_BECOMES_BOT: false,
+const START = {
+  eight: (rng) => ({ active: TWO, balls: rack(rng), group: [null, null], left: [7, 7] }),
+  nine: (rng) => ({ active: TWO, balls: diamond(rng), left: 9 }),
+  cut: (rng) => ({ active: [0, 1, 2], balls: rack(rng), left: [5, 5, 5], out: [] }),
+};
+const AFTER = { eight: poolRules, nine: nineRules, cut: cutRules };
+const cueGame = (kind) => rules({
+  SEATS: kind === 'cut' ? 3 : 2,
+  LEAVER_BECOMES_BOT: kind === 'cut',
   TURN_SEC: 60,
   WORLD: POOL,
   ball: (id) => ({ r: R, m: 1, id }),
   create(opts, rng = Math.random) {
-    const s = { active: TWO, balls: rack(rng), turn: anySeat(TWO, rng), group: [null, null], left: [7, 7], breaking: true, hand: false, w: null, log: [], seq: 0 };
+    const s = { kind, ...START[kind](rng), breaking: true, hand: false, w: null, log: [], seq: 0 };
+    s.turn = anySeat(s.active, rng);
     logEvent(s, { type: 'start', seat: s.turn });
     return s;
   },
@@ -128,7 +212,7 @@ export const pool = rules({
     logShot(s, { type: 'shot', seat, from: s.balls, ball: 0, v });
     const balls = poolBalls(s.balls);
     [balls[0].vx, balls[0].vy] = v;
-    poolRules(s, seat, run(POOL, balls));
+    AFTER[kind](s, seat, run(POOL, balls));
     return { state: s };
   },
   /* Ghost-ball aiming: for each ball it may play and each pocket, where the cue ball must be at the hit. */
@@ -171,6 +255,9 @@ export const pool = rules({
   },
   view: (s) => clone(s),
 });
+export const pool = cueGame('eight');
+export const nine = cueGame('nine');
+export const cut = cueGame('cut');
 
 /* ---------- carrom ---------- */
 
@@ -393,4 +480,121 @@ export const slide = rules({
     return { type: 'shot', x: best.x, a: best.a + (rng() + rng() - 1) * 0.05, p: Math.max(0.1, Math.min(1, best.p + (rng() + rng() - 1) * 0.05)) };
   },
   view: (s) => clone(s),
+});
+
+/* ---------- flick football ---------- */
+
+/* The grass runs from y = 7 to 113; the goals are the gaps behind it, 26 wide. Seat 0 stands below. */
+export const FL = {
+  w: 76, h: 120, mu: 0.016, drag: 0.012, e: 0.86, ew: 0.7, max: 4.3, r: 4.2, br: 2.5, edge: 7, gap: [25, 51],
+  walls: [[-2, -2, 25, 7], [51, -2, 78, 7], [-2, 113, 25, 122], [51, 113, 78, 122]],
+  pockets: [26.5, 32, 38, 44, 49.5].flatMap((x) => [[x, 0.5, 4], [x, 119.5, 4]]),
+};
+/* how the five discs stand, for the player below */
+export const FORMS = [
+  [[38, 105], [18, 92], [58, 92], [26, 74], [50, 74]],
+  [[38, 105], [24, 94], [52, 94], [38, 84], [38, 70]],
+  [[38, 104], [14, 78], [30, 80], [46, 80], [62, 78]],
+];
+const FLICKS = 40;
+/* ball 0; discs seat * 10 + 1 … 5 */
+export const flickSeat = (id) => (id ? (id > 10 ? 1 : 0) : -1);
+const flickBalls = (list) => list.map(([id, x, y]) => ({ id, x, y, r: id ? FL.r : FL.br, m: id ? 1.6 : 0.6 }));
+const homeOf = (s, id) => { const [x, y] = FORMS[s.form[flickSeat(id)]][(id % 10) - 1]; return flickSeat(id) ? [FL.w - x, FL.h - y] : [x, y]; };
+function kickOff(s, seat) {
+  s.balls = [[0, 38, 60]].concat(TWO.flatMap((i) => [1, 2, 3, 4, 5].map((k) => [i * 10 + k, ...homeOf(s, i * 10 + k)])));
+  s.turn = seat;
+  logEvent(s, { type: 'kickoff', seat });
+}
+export const flick = rules({
+  SEATS: 2,
+  LEAVER_BECOMES_BOT: false,
+  TURN_SEC: 45,
+  LOOSE: true, /* both choose their line-up at the same moment */
+  GOALS: 3,
+  FLICKS,
+  create(opts, rng = Math.random) {
+    const s = { active: TWO, phase: 'form', form: [0, 0], ready: [0, 0], balls: [], pts: [0, 0], shots: 0, lead: anySeat(TWO, rng), turn: -1, w: null, log: [], seq: 0 };
+    logEvent(s, { type: 'start' });
+    return s;
+  },
+  clock: (s) => `${s.phase}${s.shots}-${s.turn}`,
+  waiting: (s) => (s.w ? [] : s.phase === 'form' ? TWO.filter((i) => !s.ready[i]) : [s.turn]),
+  act(state, seat, a) {
+    if (state.w) return { error: 'GAME_OVER' };
+    if (!flick.waiting(state).includes(seat)) return { error: 'NOT_YOUR_TURN' };
+    const s = clone(state);
+    if (s.phase === 'form') {
+      if (a?.type !== 'form' || !FORMS[a.form]) return { error: 'BAD_ACTION' };
+      s.form[seat] = a.form;
+      s.ready[seat] = 1;
+      if (s.ready[0] && s.ready[1]) { s.phase = 'play'; kickOff(s, s.lead); }
+      return { state: s };
+    }
+    if (a?.type !== 'shot' || !num(a.a) || !num(a.p) || a.p <= 0 || a.p > 1 || flickSeat(a.id) !== seat || !s.balls.some(([id]) => id === a.id)) return { error: 'BAD_ACTION' };
+    const v = [r2(Math.cos(a.a) * a.p * FL.max), r2(Math.sin(a.a) * a.p * FL.max)];
+    logShot(s, { type: 'shot', seat, from: s.balls, ball: a.id, v });
+    const balls = flickBalls(s.balls);
+    const b = balls.find((x) => x.id === a.id);
+    [b.vx, b.vy] = v;
+    const sim = run(FL, balls);
+    s.shots += 1;
+    const goal = sim.events.find((e) => e.t === 'in' && e.a === 0);
+    if (goal) {
+      const by = goal.p % 2 ? 1 : 0; /* the pockets come in pairs: above (seat 0 scores), below */
+      s.pts[by] += 1;
+      logEvent(s, { type: 'goal', seat: by, own: by !== seat });
+    } else {
+      s.balls = pack(sim.balls);
+      /* a disc that slid into a goal goes back to its place, or beside it */
+      for (const i of TWO) for (let k = 1; k <= 5; k += 1) {
+        const id = i * 10 + k;
+        if (s.balls.some((x) => x[0] === id)) continue;
+        const [hx, hy] = homeOf(s, id);
+        const spots = [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9], [18, 0], [-18, 0], [9, 9], [-9, -9], [0, 18], [0, -18]].map(([dx, dy]) => [hx + dx, hy + dy]);
+        const at = spots.find(([x, y]) => x > 5 && x < FL.w - 5 && y > 12 && y < FL.h - 12 && !s.balls.some(([, bx, by]) => (bx - x) ** 2 + (by - y) ** 2 < 75)) || [hx, hy];
+        s.balls.push([id, at[0], at[1]]);
+      }
+      s.balls.sort((x, y) => x[0] - y[0]);
+    }
+    if (Math.max(...s.pts) >= flick.GOALS || (s.shots >= FLICKS && (s.pts[0] !== s.pts[1] || s.shots >= FLICKS + 20))) {
+      s.w = leaders(s.pts, TWO);
+      s.turn = -1;
+      return { state: s };
+    }
+    if (goal) kickOff(s, 1 - (goal.p % 2 ? 1 : 0));
+    else s.turn = 1 - seat;
+    return { state: s };
+  },
+  auto(s, seat, rng = Math.random) {
+    if (s.phase === 'form') return { type: 'form', form: randInt(FORMS.length, rng) };
+    const own = s.balls.filter(([id]) => flickSeat(id) === seat);
+    const [, bx, by] = s.balls[0];
+    const goalY = seat ? FL.h : 0;
+    let best = null;
+    for (let k = 0; k < 16; k += 1) {
+      const d = own[k % own.length];
+      /* behind the ball, seen from the goal, more or less */
+      const [ux, uy] = toward(bx, by, 30 + rng() * 16, goalY);
+      const reach = (FL.r + FL.br) * (0.4 + rng() * 0.6);
+      const a = Math.atan2(by - uy * reach - d[2], bx - ux * reach - d[1]) + (rng() - 0.5) * 0.06;
+      const p = 0.45 + rng() * 0.55;
+      const balls = flickBalls(s.balls);
+      const b = balls.find((x) => x.id === d[0]);
+      b.vx = Math.cos(a) * p * FL.max;
+      b.vy = Math.sin(a) * p * FL.max;
+      const sim = run(FL, balls, 400);
+      const goal = sim.events.find((e) => e.t === 'in' && e.a === 0);
+      const ball = sim.balls.find((x) => x.id === 0);
+      const near = ball ? (seat ? ball.y : FL.h - ball.y) : 0;
+      const v = (goal ? ((goal.p % 2 ? 1 : 0) === seat ? 300 : -300) : near) + rng() * 25;
+      if (!best || v > best.v) best = { v, id: d[0], a, p };
+    }
+    return { type: 'shot', id: best.id, a: best.a + (rng() + rng() - 1) * 0.06, p: Math.max(0.1, Math.min(1, best.p + (rng() - 0.5) * 0.1)) };
+  },
+  view(state, seat) {
+    const s = clone(state);
+    if (s.phase === 'form') s.form = s.form.map((f, i) => (i === seat ? f : -1));
+    return s;
+  },
 });

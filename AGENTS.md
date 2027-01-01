@@ -164,15 +164,15 @@ The platform manages the bot's webhook for you, derived from your deployed
 ## This bot
 
 A game bot whose main surface is a **Mini App** (Preact + TypeScript + Vite in `app/`, built to
-`dist/`), in en / fr / ru / fa. 74 games: 65 for rooms of 2–8 players, each playable against bots
+`dist/`), in en / fr / ru / fa. 86 games: 77 for rooms of 2–8 players, each playable against bots
 (`ROOM_GAMES` in `lib/config.js`), and nine solo ones (Codeword, and `BEST_GAMES`, which are played from a
 seed and replayed by the server). Many are traditional; where a game is known under a brand, only the way it
 plays is alike: the name, characters, words and pictures are this project's own. Keep it so: never copy another
 app's name, characters, texts or artwork. The covers in `app/art.js` and `app/art-more.js` are drawn here.
 
 - **At most 92 modules in `tgcloud/`** (a push with 104 was refused, 94 went through; `npm test` checks), and it
-  is full: new rules go into a module that exists. Several games share one: `tricks.js` (spades, hearts, shelem, predict),
-  `shed.js` (also durak, president, sevens), `collect.js` (also scat), `poker.js` (also blackjack), `aim.js`, `lanes.js`, `war.js`, `party.js`, `duels.js` (tic-tac-toe, rock-paper-scissors, dots, four, mancala, each an object), `secret.js`, `wordplay.js`, `boards.js` (also mill, walls),
+  is full: new rules go into a module that exists. Several games share one: `tricks.js` (spades, hearts, shelem, predict, baloot),
+  `shed.js` (also durak, president, sevens), `collect.js` (also scat), `poker.js` (also blackjack), `aim.js`, `lanes.js`, `war.js`, `party.js`, `duels.js` (tic-tac-toe, rock-paper-scissors, dots, four, mancala, each an object), `secret.js`, `wordplay.js` (letters, wordhunt, quartet), `pool.js` (pool, nine, cut, flick, carrom, slide), `arcade.js` (pairs, clash, stacks, bounce, march, quest), `boards.js` (also mill, walls),
   `ludo.js` (also snakes), `solitaire.js` (the solo games). `rules(g)` in `cards.js` fills in the defaults of a rule object.
 - **Shared pure modules** — `tgcloud/lib/games/*` (rules), `tgcloud/lib/i18n/*` (every string),
   `tgcloud/lib/config.js`, `tgcloud/lib/payload.js` — are imported by the endpoints *and* by `app/`.
@@ -184,6 +184,10 @@ app's name, characters, texts or artwork. The covers in `app/art.js` and `app/ar
   full: ludo), `LEAVER_BECOMES_BOT` (a leaver is replaced by a bot instead of losing: ludo), and for games
   that run on a clock `LOOSE`, `clock`, `turnSec`, `expire`, `tick`, `BOT_FILL`, `chatOk` (see the head of
   `lib/rooms.js`). `view(state, seat)` must hide what that seat may not know (`games4.test.mjs` checks).
+- **Races on the clock** (`arcade.js`): everybody plays at once on their own device (`app/games/Arcade.tsx`, one queue of
+  moves), the server plays each move again and its state is what counts. `act` gets a fifth argument, the seconds since the
+  clock was set (bounce refuses `TOO_FAST`, march moves its animals up to now). `outcome().coop` is a game won or lost
+  together (`quest`; `winners` may then be empty).
 - **Shots** (pool, carrom, discs, golf, tanks, …) are simulated by `physics.js` in whole numbers, so the server and
   the Mini App get the same path: the server decides, the client only shows it (`app/games/sim.tsx`).
 - **Before a game** (`app/screens/Setup.tsx`): number of players (`GAME_SEATS`), voice, chat; then `createRoom`
@@ -260,7 +264,7 @@ app's name, characters, texts or artwork. The covers in `app/art.js` and `app/ar
   simulations; server e2e on the sdk in `server/sdk/` + strict Bot API mock), `npm run
   test:ui` (the built Mini App in Chromium with several simulated accounts playing through the UI;
   screenshots in `test/output/`; four parts side by side, `ONLY=<regex>` runs a part), `npm run test:games` (the
-  56 newer games on their boards, one process per game; `GAME=a,b`, `LANES=n`), `npm run test:server` and `npm run test:site`
+  68 newer games on their boards, one process per game; `GAME=a,b`, `LANES=n`), `npm run test:server` and `npm run test:site`
   (the own server; see above).
 - **CLI**: behind an HTTPS proxy run it with `NODE_USE_ENV_PROXY=1`. It uses the nearest folder with
   `.tgcloud/`: make sure `game_bot/.tgcloud/` exists, or commands act on the repository root's bot.

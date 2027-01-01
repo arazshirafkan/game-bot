@@ -1,4 +1,4 @@
-// The trick-taking tables: Hearts, Spades, Shelem and Call Your Tricks. One board, with each game's own scores and choices.
+// The trick-taking tables: Hearts, Spades, Shelem, Call Your Tricks and Baloot. One board, with each game's own scores and choices.
 import { useEffect, useState } from 'preact/hooks';
 import * as rules from '../../tgcloud/lib/games/tricks.js';
 import { n, t } from '../i18n';
@@ -10,7 +10,7 @@ import { Card, nameOf, turnLine, RED, sortHand, SUIT } from './common';
 import { Banner, FourTable, Hand, MyLine, signed, type Trick, useReplay } from './kit';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const MODS: Record<string, any> = { hearts: rules.hearts, spades: rules.spades, shelem: rules.shelem, predict: rules.predict };
+const MODS: Record<string, any> = { hearts: rules.hearts, spades: rules.spades, shelem: rules.shelem, predict: rules.predict, baloot: rules.baloot };
 
 export default function Tricks({ room, busy, move }: BoardProps) {
   const s = room.state;
@@ -24,6 +24,7 @@ export default function Tricks({ room, busy, move }: BoardProps) {
   const [bid, setBid] = useState(3);
   const [dealKey, setDealKey] = useState(0);
   const who = (seat: number) => nameOf(room, seat);
+  const suitName = (x: string) => (x === 'N' ? `☀️ ${t('baloot_sun')}` : `${t('baloot_trump')} ${SUIT[x]}`);
   const pair = (x: number) => t(x === team ? 'hokm_us' : 'hokm_them');
 
   const animating = useReplay(room, (e) => {
@@ -37,6 +38,10 @@ export default function Tricks({ room, busy, move }: BoardProps) {
       window.setTimeout(() => setShown((x) => ({ ...x, to: e.seat })), 420);
       return 900;
     }
+    if (e.type === 'project') {
+      setBanner(`${who(e.seat)}: ${t(`baloot_${e.kind}`)}`);
+      return 1100;
+    }
     if (e.type === 'deal') {
       setShown({ trick: [], to: -1 });
       setDealKey((k) => k + 1);
@@ -46,7 +51,7 @@ export default function Tricks({ room, busy, move }: BoardProps) {
     if (e.type === 'bid') { setBanner(`${who(e.seat)}: ${n(e.bid)}`); return e.seat === room.you ? 0 : 700; }
     if (e.type === 'pass') { setBanner(`${who(e.seat)}: ${t('say_pass')}`); return e.seat === room.you ? 0 : 600; }
     if (e.type === 'taker') { setBanner(t('shelem_taker', { name: who(e.seat), n: e.bid })); return 1300; }
-    if (e.type === 'trump') { setBanner(`${t('hokm_trump')}: ${SUIT[e.suit]}`); return 900; }
+    if (e.type === 'trump') { setBanner(g === 'baloot' ? `${who(e.seat)}: ${suitName(e.suit)}` : `${t('hokm_trump')}: ${SUIT[e.suit]}`); return 900; }
     if (e.type === 'hand') {
       setShown({ trick: [], to: -1 });
       if (g === 'hearts') setBanner(e.moon >= 0 ? t('hearts_moon', { name: who(e.moon) }) : `${t('hand_over')} · ${t('lobby_you')} ${signed(e.add[me])}`);
@@ -78,7 +83,7 @@ export default function Tricks({ room, busy, move }: BoardProps) {
     if (!playing) return;
     if (!legal.includes(card)) {
       const led = s.trick.length && hand.some((c) => c[0] === s.trick[0].card[0]);
-      toast(t(led ? 'hokm_follow' : g === 'spades' ? 'err_spades_closed' : g === 'hearts' && !s.trick.length && !s.first ? 'err_hearts_closed' : 'err_not_now'), 'bad');
+      toast(t(led ? 'hokm_follow' : g === 'baloot' ? 'err_must_trump' : g === 'spades' ? 'err_spades_closed' : g === 'hearts' && !s.trick.length && !s.first ? 'err_hearts_closed' : 'err_not_now'), 'bad');
       return;
     }
     if (sel[0] !== card) {
@@ -93,6 +98,7 @@ export default function Tricks({ room, busy, move }: BoardProps) {
 
   const tricksOf = (seat: number) => (g === 'hearts' ? `${n(s.pts[seat])}${s.got[seat] ? ` ${signed(s.got[seat])}` : ''} ♥`
     : g === 'predict' ? <><bdi>{s.bids[seat] === null ? '—' : `${n(s.tricks[seat])} / ${n(s.bids[seat])}`}</bdi>{'\u2003'}⭐ <bdi>{n(s.pts[seat])}</bdi></>
+    : g === 'baloot' ? (s.phase === 'bid' ? (s.said[seat] ? t('say_pass') : '—') : seat === s.taker ? suitName(s.trump) : `🃏 ${n(s.won[seat % 2])}`)
     : g === 'spades' ? (s.bids[seat] === null ? '—' : `${n(s.tricks[seat])} / ${n(s.bids[seat])}`)
       : s.phase === 'bid' ? (s.bids[seat] === null ? '—' : s.bids[seat] ? n(s.bids[seat]) : t('say_pass')) : seat === s.bidder ? `${n(s.bid)}` : '');
 
@@ -106,6 +112,13 @@ export default function Tricks({ room, busy, move }: BoardProps) {
           <div class="team-score"><span class="predict-up"><Card card={s.up} /></span></div>
         </div>
       )}
+      {g === 'baloot' && (
+        <div class="hokm-score">
+          <div class="team-score us"><span>{t('hokm_us')}</span><b>{n(s.score[team])}</b><em class="txt">{n(s.took[team])}</em></div>
+          <div class="trump-badge">{s.phase === 'bid' ? <span class="predict-up"><Card card={s.up} /></span> : <><span class="hint">{t('hokm_trump')}</span><b class={RED(s.trump) ? 'red' : ''}>{s.trump === 'N' ? '☀️' : SUIT[s.trump]}</b></>}</div>
+          <div class="team-score them"><span>{t('hokm_them')}</span><b>{n(s.score[1 - team])}</b><em class="txt">{n(s.took[1 - team])}</em></div>
+        </div>
+      )}
       {['spades', 'shelem'].includes(g) && (
         <div class="hokm-score">
           <div class="team-score us"><span>{t('hokm_us')}</span><b>{n(s.score[team])}</b><em class="txt">{g === 'spades' ? t('spades_bags', { n: s.bags[team] }) : n(s.took[team])}</em></div>
@@ -116,7 +129,7 @@ export default function Tricks({ room, busy, move }: BoardProps) {
           <div class="team-score them"><span>{t('hokm_them')}</span><b>{n(s.score[1 - team])}</b><em class="txt">{g === 'spades' ? t('spades_bags', { n: s.bags[1 - team] }) : n(s.took[1 - team])}</em></div>
         </div>
       )}
-      <FourTable room={room} shown={shown} animating={animating} note={tricksOf} crown={g === 'shelem' && s.phase !== 'bid' ? s.bidder : -1}>
+      <FourTable room={room} shown={shown} animating={animating} note={tricksOf} crown={s.phase === 'bid' ? -1 : g === 'shelem' ? s.bidder : g === 'baloot' ? s.taker : -1}>
         <Banner text={banner || waiting} soft={!banner} />
         {playing && <div class="your-turn">{t('turn_you')}</div>}
       </FourTable>
@@ -139,6 +152,16 @@ export default function Tricks({ room, busy, move }: BoardProps) {
         <div class="acts">
           <p class="hint">{t('spades_ask')}{no >= 0 && no <= s.size && <> {t('predict_barred', { n: no })}</>}</p>
           <div class="bid-grid">{Array.from({ length: s.size + 1 }, (_, i) => <button key={i} disabled={busy || i === no} onClick={() => { haptic.medium(); move({ type: 'bid', bid: i }); }}>{n(i)}</button>)}</div>
+        </div>
+      )}
+      {mine && g === 'baloot' && s.phase === 'bid' && (
+        <div class="acts">
+          <p class="hint">{t(s.lap === 1 ? 'baloot_ask' : 'baloot_ask2')}</p>
+          <div class="acts row">
+            {['S', 'H', 'D', 'C'].filter((x) => (x === s.up[0]) === (s.lap === 1)).map((x) => <button key={x} data-suit={x} class={`step suit${RED(x) ? ' red' : ''}`} disabled={busy} onClick={() => { haptic.medium(); move({ type: 'take', suit: x }); }}>{SUIT[x]}</button>)}
+            <Button disabled={busy} onClick={() => { haptic.medium(); move({ type: 'take', suit: 'N' }); }}>☀️ {t('baloot_sun')}</Button>
+            <Button kind="secondary" disabled={busy} onClick={() => move({ type: 'pass' })}>{t('say_pass')}</Button>
+          </div>
         </div>
       )}
       {mine && g === 'shelem' && s.phase === 'bid' && (

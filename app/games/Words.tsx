@@ -1,5 +1,6 @@
-// Letters (words crossing on a board) and the word hunt (joining neighbours in a grid against the clock).
+// Letters (words crossing on a board), the word hunt (joining neighbours in a grid against the clock) and the word quartet.
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { KEYBOARDS, normalize } from '../../tgcloud/lib/games/codeword.js';
 import { n, t } from '../i18n';
 import type { BoardProps } from '../screens/Room';
 import { haptic } from '../tg';
@@ -218,6 +219,75 @@ function Hunt({ room, move }: BoardProps) {
   );
 }
 
+/* ---------- word quartet ---------- */
+
+function Quartet({ room, busy, move }: BoardProps) {
+  const s = room.state;
+  const me = room.you;
+  const lang = s.lang as 'en';
+  const [says, say] = useSays();
+  const [word, setWord] = useState('');
+  useReplay(room, (e) => {
+    if (e.type !== 'guess') return 0;
+    say(e.seat, `+${n(e.add)}`);
+    if (e.solved.length) haptic.success(); else haptic.soft();
+    return e.seat === me ? 200 : 700;
+  });
+  const mine = myTurn(room);
+  const letters = Array.from(word);
+  const type = (c: string) => { if (letters.length < 5) { haptic.select(); setWord(word + c); } };
+  const back = () => { haptic.select(); setWord(letters.slice(0, -1).join('')); };
+  const send = async () => { if (letters.length === 5 && mine && !busy) { haptic.medium(); if (await move({ type: 'guess', word })) setWord(''); } };
+  const keys = useRef({ type, back, send });
+  keys.current = { type, back, send };
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).tagName === 'INPUT' || e.ctrlKey || e.metaKey) return;
+      if (e.key === 'Backspace') keys.current.back();
+      else if (e.key === 'Enter') keys.current.send();
+      else { const c = normalize(lang, e.key); if (KEYBOARDS[lang].join('').includes(c) && Array.from(c).length === 1) keys.current.type(c); }
+    };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, []);
+  /* the best that is known of each letter: in an open word, or in none of them */
+  const best: Record<string, number> = {};
+  for (const r of s.rows) Array.from(r.word as string).forEach((c, i) => r.marks.forEach((m: number[] | null, k: number) => { if (m && (s.by[k] === null || m[i] === 0)) best[c] = Math.max(best[c] ?? 0, m[i]); }));
+  return (
+    <div class="hf">
+      <TablePlayers room={room} says={says} note={(x) => <>⭐ {n(s.pts[x])}</>} />
+      <div class="quartet" dir={lang === ('fa' as string) ? 'rtl' : 'ltr'}>
+        {[0, 1, 2, 3].map((k) => {
+          const rows = s.rows.filter((r: any) => r.marks[k]);
+          const known = [0, 1, 2, 3, 4].map((i) => { const r = rows.find((x: any) => x.marks[k][i] === 2); return r ? Array.from(r.word as string)[i] : ''; });
+          return (
+            <div key={k} class={`quad${s.by[k] !== null ? ' solved' : ''}`} style={s.by[k] !== null ? { '--c': COLORS[s.by[k]] } as any : undefined}>
+              <div class="quad-word">{(s.words[k] ? Array.from(s.words[k] as string) : known).map((c: any, i: number) => <b key={i} class={c ? 'on' : ''}>{c}</b>)}</div>
+              {s.by[k] !== null ? <small class="ellipsis">{nameOf(room, s.by[k])}</small>
+                : rows.slice(-4).map((r: any) => <div key={r.word} class="quad-row">{Array.from(r.word as string).map((c, i) => <i key={i} class={`m${r.marks[k][i]}`}>{c}</i>)}</div>)}
+            </div>
+          );
+        })}
+      </div>
+      <p class="hint center turn-line">{mine ? t('quartet_hint') : turnLine(room)} ({n(s.rows.length)}/{n(16)})</p>
+      {me >= 0 && (
+        <>
+          <div class="quad-entry" dir={lang === ('fa' as string) ? 'rtl' : 'ltr'}>{[0, 1, 2, 3, 4].map((i) => <b key={i} class={letters[i] ? 'on' : ''}>{letters[i] || ''}</b>)}</div>
+          <div class="kb" dir={lang === ('fa' as string) ? 'rtl' : 'ltr'}>
+            {KEYBOARDS[lang].map((row: string, i: number) => (
+              <div key={row} class="kb-row">
+                {i === 2 && <button class="key wide enter" disabled={!mine || busy || letters.length < 5} onClick={send}>{t('cw_enter')}</button>}
+                {Array.from(row).map((c) => <button key={c} class={`key q${best[c] ?? ''}`} onClick={() => type(c)}>{c}</button>)}
+                {i === 2 && <button class="key wide" aria-label="backspace" onClick={back}><Icon name="backspace" size={20} /></button>}
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function Words(p: BoardProps) {
-  return p.room.game === 'letters' ? <Letters {...p} /> : <Hunt {...p} />;
+  return p.room.game === 'letters' ? <Letters {...p} /> : p.room.game === 'quartet' ? <Quartet {...p} /> : <Hunt {...p} />;
 }

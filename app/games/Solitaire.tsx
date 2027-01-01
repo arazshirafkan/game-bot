@@ -13,7 +13,7 @@ import { useFlight } from './sim';
 type Saved = { run: number; seed: number; moves: any[] };
 type Result = { score: number; best: number; rank: number };
 const REFUSED = ['NO_RUN', 'ILLEGAL_MOVE', 'BAD_MOVES', 'TOO_FAST'];
-type Run = { g: any; play: (m: any) => any; note: (moves: any[]) => void; finish: (ms?: number) => void; full: () => boolean; id: number };
+export type Run = { g: any; play: (m: any) => any; note: (moves: any[]) => void; finish: (ms?: number) => void; full: () => boolean; id: number };
 const RULES = SOLO as Record<string, { start: (seed: number) => any; play: (g: any, m: any) => any }>;
 
 function useRun(game: string) {
@@ -147,7 +147,7 @@ function Orb({ x, y, v, cls = '', r = 0.96 }: { x: number; y: number; v: number;
   return <g class={cls} style={{ transformOrigin: `${x}px ${y}px` }}><circle cx={x} cy={y} r={r} fill={HUE[v]} /><circle cx={x - r * 0.32} cy={y - r * 0.36} r={r * 0.28} fill="#fff" opacity="0.65" /></g>;
 }
 
-function Bubbles({ run }: { run: Run }) {
+export function Bubbles({ run }: { run: Run }) {
   const { g } = run;
   const tick = useTick();
   const svg = useRef<SVGSVGElement>(null);

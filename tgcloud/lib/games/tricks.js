@@ -1,5 +1,5 @@
 /*
- * Trick-taking games for four: Hearts, Spades, Shelem and Call Your Tricks. Pure; see cards.js for the shared parts and hokm.js
+ * Trick-taking games for four: Hearts, Spades, Shelem, Call Your Tricks and Baloot. Pure; see cards.js for the shared parts and hokm.js
  * for the older sibling. Each deals a new hand by itself until somebody reaches the target.
  *
  * Hearts: every heart is a point, the queen of spades thirteen, and points are bad. Three cards are passed
@@ -15,8 +15,12 @@
  * Call Your Tricks (the old "oh hell"): everyone for themselves, seven hands of three to nine cards. A card is
  *   turned for trump, then everyone says how many tricks they will take; the last to speak may not make the
  *   calls add up to the number of tricks. Exactly right is 10 and one for each trick, anything else nothing.
+ * Baloot: the Arabian game of partners with 32 cards. Five cards each and one turned up: whoever takes it plays either
+ *   with its suit as trump or "sun", without trumps (in a second lap any other suit). In trumps the jack (20) and
+ *   the nine (14) are highest. Runs and fours in a hand count extra, for the side with the best of them only. The
+ *   takers have to make at least as much as the others, or these get it all. First pair to 152.
  */
-import { byRank, follow, hideHands, leaders, newDeck, nextSeat, rankOf, rules, seatsOf, suitOf, winning, without } from './cards.js';
+import { byRank, follow, hideHands, leaders, newDeck, nextSeat, rankOf, rules, suitOf, winning, without } from './cards.js';
 import { clone, logEvent } from './util.js';
 
 const ALL = [0, 1, 2, 3];
@@ -557,4 +561,190 @@ export const predict = rules({
     return play(lose.length ? lose[lose.length - 1] : wins[s.trick.length === 3 ? wins.length - 1 : 0]);
   },
   view: (state, seat) => hideHands(clone(state), seat),
+});
+
+/* ---------- Baloot ---------- */
+
+const PIPS = { sun: { 14: 11, 10: 10, 13: 4, 12: 3, 11: 2 }, trump: { 11: 20, 9: 14, 14: 11, 10: 10, 13: 4, 12: 3 } };
+const ORDER = { sun: [7, 8, 9, 11, 12, 13, 10, 14], trump: [7, 8, 12, 13, 10, 14, 9, 11] };
+/* `trump`: a suit, or 'N' for Sun (no trumps) */
+export const balootPips = (c, trump) => PIPS[suitOf(c) === trump ? 'trump' : 'sun'][rankOf(c)] || 0;
+const strength = (c, trump, led) => (suitOf(c) === trump ? 100 + ORDER.trump.indexOf(rankOf(c)) : suitOf(c) === led ? ORDER.sun.indexOf(rankOf(c)) : -1);
+const taker = (trick, trump) => trick.reduce((a, b) => (strength(b.card, trump, suitOf(trick[0].card)) > strength(a.card, trump, suitOf(trick[0].card)) ? b : a));
+/* Runs of three, four, five and four alike: [{ kind, x: points, top, cards }], the best first. */
+export function projects(hand, trump) {
+  const out = [];
+  for (const s of ['S', 'H', 'D', 'C']) {
+    const r = hand.filter((c) => suitOf(c) === s).map(rankOf).sort((a, b) => a - b);
+    let from = 0;
+    for (let i = 1; i <= r.length; i += 1) {
+      if (i < r.length && r[i] === r[i - 1] + 1) continue;
+      const len = Math.min(5, i - from);
+      if (len >= 3) out.push({ kind: len === 3 ? 'three' : len === 4 ? 'four' : 'five', x: { 3: 20, 4: 50, 5: 100 }[len], top: r[i - 1], cards: r.slice(i - len, i).map((x) => `${s}${x}`) });
+      from = i;
+    }
+  }
+  for (const k of [10, 11, 12, 13, 14]) {
+    const four = hand.filter((c) => rankOf(c) === k);
+    if (four.length === 4) out.push({ kind: 'same', x: k === 14 && trump === 'N' ? 400 : 100, top: k, cards: four });
+  }
+  return out.sort((a, b) => b.x - a.x || b.top - a.top);
+}
+function balootDeal(s, rng) {
+  const d = newDeck(rng).filter((c) => rankOf(c) >= 7);
+  s.hands = ALL.map((i) => d.slice(i * 5, i * 5 + 5));
+  s.up = d[20];
+  s.rest = d.slice(21);
+  s.phase = 'bid';
+  s.lap = 1;
+  s.said = [null, null, null, null];
+  s.trump = '';
+  s.taker = -1;
+  s.trick = [];
+  s.took = [0, 0];
+  s.won = [0, 0];
+  s.shown = [[], []];
+  s.turn = s.lead;
+  logEvent(s, { type: 'deal', hand: s.hand, up: s.up });
+}
+function balootTake(s, seat, trump) {
+  s.trump = trump;
+  s.taker = seat;
+  s.hands[seat].push(s.up, ...s.rest.splice(0, 2));
+  for (const i of ALL) if (i !== seat) s.hands[i].push(...s.rest.splice(0, 3));
+  s.phase = 'play';
+  s.turn = s.lead;
+  logEvent(s, { type: 'trump', suit: trump, seat });
+  /* what the hands hold beyond the tricks: only the side with the best one may show */
+  const all = ALL.flatMap((i) => projects(s.hands[i], trump).map((p) => ({ ...p, seat: i, late: (i - s.lead + 4) % 4 })));
+  if (all.length) {
+    const best = all.reduce((a, b) => (b.x > a.x || (b.x === a.x && (b.top > a.top || (b.top === a.top && b.late < a.late))) ? b : a));
+    s.shown[best.seat % 2] = all.filter((p) => p.seat % 2 === best.seat % 2);
+    for (const p of s.shown[best.seat % 2]) logEvent(s, { type: 'project', seat: p.seat, kind: p.kind, x: p.x, cards: p.cards });
+  }
+}
+function balootLegal(s, seat) {
+  const hand = s.hands[seat];
+  if (!s.trick.length) return hand.slice();
+  const led = suitOf(s.trick[0].card);
+  const same = hand.filter((c) => suitOf(c) === led);
+  const best = taker(s.trick, s.trump);
+  const over = (cards) => { const up = cards.filter((c) => strength(c, s.trump, led) > strength(best.card, s.trump, led)); return up.length ? up : cards; };
+  if (same.length) return led === s.trump ? over(same) : same;
+  const trumps = hand.filter((c) => suitOf(c) === s.trump);
+  if (!trumps.length || best.seat === partner(seat)) return hand.slice();
+  return over(trumps);
+}
+/* What a hand is worth with this trump, for the computer. */
+const balootWorth = (hand, trump) => hand.reduce((n, c) => n + balootPips(c, trump) + (suitOf(c) === trump ? 7 : rankOf(c) === 14 ? 4 : 0), 0);
+export const baloot = rules({
+  SEATS: 4,
+  TURN_SEC: 40,
+  TARGET: 152,
+  legal: balootLegal,
+  create(opts, rng = Math.random) {
+    const s = { active: ALL, score: [0, 0], hand: 1, lead: Math.floor(rng() * 4), w: null, log: [], seq: 0 };
+    balootDeal(s, rng);
+    return s;
+  },
+  act(state, seat, a, rng = Math.random) {
+    if (state.w) return { error: 'GAME_OVER' };
+    if (seat !== state.turn) return { error: 'NOT_YOUR_TURN' };
+    if (!a) return { error: 'BAD_ACTION' };
+    const s = clone(state);
+    if (s.phase === 'bid') {
+      if (a.type === 'pass') {
+        s.said[seat] = 'pass';
+        logEvent(s, { type: 'pass', seat });
+        s.turn = (seat + 1) % 4;
+        if (s.turn !== s.lead) return { state: s };
+        s.lap += 1;
+        s.said = [null, null, null, null];
+        if (s.lap > 2) { s.lead = (s.lead + 1) % 4; balootDeal(s, rng); }
+        return { state: s };
+      }
+      const up = suitOf(s.up);
+      const ok = a.type === 'take' && (a.suit === 'N' || (['S', 'H', 'D', 'C'].includes(a.suit) && (s.lap === 1 ? a.suit === up : a.suit !== up)));
+      if (!ok) return { error: 'BAD_BID' };
+      balootTake(s, seat, a.suit);
+      return { state: s };
+    }
+    if (a.type !== 'play' || !s.hands[seat].includes(a.card)) return { error: 'NOT_YOUR_CARD' };
+    if (!balootLegal(s, seat).includes(a.card)) return { error: s.hands[seat].some((c) => suitOf(c) === suitOf(s.trick[0].card)) ? 'MUST_FOLLOW_SUIT' : 'MUST_TRUMP' };
+    /* king and queen of trumps in one hand: two points, whoever wins the deal */
+    if (suitOf(a.card) === s.trump && [12, 13].includes(rankOf(a.card))) {
+      const mate = `${s.trump}${25 - rankOf(a.card)}`;
+      if (s.hands[seat].includes(mate)) s.pair = seat;
+      else if (s.pair === seat) { s.shown[seat % 2].push({ kind: 'pair', x: 0, seat, cards: [] }); logEvent(s, { type: 'project', seat, kind: 'pair', x: 2, cards: [mate, a.card] }); }
+    }
+    s.hands[seat] = without(s.hands[seat], [a.card]);
+    s.trick.push({ seat, card: a.card });
+    logEvent(s, { type: 'play', seat, card: a.card });
+    s.turn = (seat + 1) % 4;
+    if (s.trick.length < 4) return { state: s };
+    const w = taker(s.trick, s.trump).seat;
+    const last = !s.hands[w].length;
+    s.took[w % 2] += s.trick.reduce((n, x) => n + balootPips(x.card, s.trump), 0) + (last ? 10 : 0);
+    s.won[w % 2] += 1;
+    s.trick = [];
+    s.turn = w;
+    logEvent(s, { type: 'trick', seat: w });
+    if (!last) return { state: s };
+    const sun = s.trump === 'N';
+    const t = s.taker % 2;
+    const extra = s.shown.map((l) => l.reduce((n, p) => n + p.x, 0));
+    const made = s.took[t] + extra[t] >= s.took[1 - t] + extra[1 - t];
+    const all = s.won.indexOf(8);
+    const pts = (x) => Math.round(x / 10) * (sun ? 2 : 1);
+    const bonus = extra.map((x) => (x / 10) * (sun ? 2 : 1));
+    const add = [0, 0];
+    if (all >= 0) add[all] = (sun ? 44 : 25) + bonus[all];
+    else if (!made) add[1 - t] = (sun ? 26 : 16) + bonus[0] + bonus[1];
+    else { add[1 - t] = pts(s.took[1 - t]); add[t] = (sun ? 26 : 16) - add[1 - t]; for (const i of [0, 1]) add[i] += bonus[i]; }
+    for (const i of [0, 1]) add[i] += s.shown[i].filter((p) => p.kind === 'pair').length * 2;
+    s.score = s.score.map((x, i) => x + add[i]);
+    delete s.pair;
+    logEvent(s, { type: 'hand', add, team: t, made });
+    if (Math.max(...s.score) >= baloot.TARGET && s.score[0] !== s.score[1]) {
+      const win = s.score[0] > s.score[1] ? 0 : 1;
+      s.w = [win, win + 2];
+      s.turn = -1;
+      s.phase = 'over';
+      return { state: s };
+    }
+    s.hand += 1;
+    s.lead = (s.lead + 1) % 4;
+    balootDeal(s, rng);
+    return { state: s };
+  },
+  auto(s, seat) {
+    const hand = s.hands[seat];
+    if (s.phase === 'bid') {
+      const with_ = hand.concat([s.up]);
+      const up = suitOf(s.up);
+      const suits = s.lap === 1 ? [up] : ['S', 'H', 'D', 'C'].filter((x) => x !== up);
+      const best = suits.map((x) => [count(with_, x) >= 3 ? balootWorth(with_, x) : 0, x]).sort((a, b) => b[0] - a[0])[0];
+      if (balootWorth(with_, 'N') >= 43) return { type: 'take', suit: 'N' };
+      return best[0] >= (s.lap === 1 ? 62 : 56) ? { type: 'take', suit: best[1] } : { type: 'pass' };
+    }
+    const legal = balootLegal(s, seat);
+    const play = (card) => ({ type: 'play', card });
+    const pips = (c) => balootPips(c, s.trump);
+    const cheap = legal.slice().sort((a, b) => pips(a) - pips(b) || (suitOf(a) === s.trump) - (suitOf(b) === s.trump) || rankOf(a) - rankOf(b));
+    if (!s.trick.length) {
+      if (s.taker % 2 === seat % 2) { const t = legal.find((c) => suitOf(c) === s.trump && rankOf(c) === 11); if (t) return play(t); }
+      return play(legal.find((c) => rankOf(c) === 14 && suitOf(c) !== s.trump) || cheap[0]);
+    }
+    const led = suitOf(s.trick[0].card);
+    const best = taker(s.trick, s.trump);
+    const wins = legal.filter((c) => strength(c, s.trump, led) > strength(best.card, s.trump, led));
+    if (best.seat === partner(seat) && (s.trick.length === 3 || strength(best.card, s.trump, led) % 100 >= 6)) return play(cheap[cheap.length - 1]);
+    if (wins.length) { const up = wins.sort((a, b) => strength(a, s.trump, led) - strength(b, s.trump, led)); return play(s.trick.length === 3 ? up[0] : up[up.length - 1]); }
+    return play(cheap[0]);
+  },
+  view(state, seat) {
+    const v = hideHands(clone(state), seat);
+    delete v.rest;
+    return v;
+  },
 });

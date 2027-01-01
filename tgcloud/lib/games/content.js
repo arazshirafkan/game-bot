@@ -323,3 +323,31 @@ magnet | aimant | магнит | آهنربا
 gift / present | cadeau | подарок | هدیه / کادو
 bee | abeille | пчела | زنبور
 `);
+
+/* Questions of Quick Wits: everyone writes an answer, the group votes. Nothing here has a right answer. */
+export const QUESTIONS = table(`
+What would a cat order in a restaurant? | Que commanderait un chat au restaurant ? | Что кот закажет в ресторане? | یک گربه در رستوران چه سفارش می‌دهد؟
+The worst thing to hear from your pilot | La pire chose à entendre de votre pilote | Худшее, что можно услышать от пилота | بدترین چیزی که می‌شود از خلبان شنید
+What is really on the far side of the Moon? | Qu'y a-t-il vraiment sur la face cachée de la Lune ? | Что на самом деле на обратной стороне Луны? | واقعاً پشت ماه چه خبر است؟
+A bad name for a hotel | Un mauvais nom d'hôtel | Плохое название для гостиницы | یک نام بد برای هتل
+The first thing robots will ban | La première chose que les robots interdiront | Первое, что запретят роботы | اولین چیزی که ربات‌ها ممنوع می‌کنند
+What does a snowman dream about? | À quoi rêve un bonhomme de neige ? | О чём мечтает снеговик? | آدم‌برفی چه رؤیایی دارد؟
+The strangest gift for a wedding | Le cadeau de mariage le plus étrange | Самый странный подарок на свадьбу | عجیب‌ترین هدیهٔ عروسی
+Why is the teacher late today? | Pourquoi le prof est-il en retard ? | Почему учитель сегодня опоздал? | چرا معلم امروز دیر کرد؟
+A new flavour of ice cream nobody asked for | Un parfum de glace que personne n'a demandé | Вкус мороженого, о котором никто не просил | یک طعم تازهٔ بستنی که هیچ‌کس نخواسته بود
+What do fish say about us? | Que disent les poissons de nous ? | Что рыбы говорят о нас? | ماهی‌ها دربارهٔ ما چه می‌گویند؟
+The title of your life story | Le titre de l'histoire de votre vie | Название книги о вашей жизни | نام کتاب زندگی شما
+What is hidden in grandma's cupboard? | Que cache le placard de grand-mère ? | Что спрятано в бабушкином шкафу? | در کمد مادربزرگ چه چیزی پنهان است؟
+The worst superpower | Le pire des super-pouvoirs | Худшая суперспособность | به‌دردنخورترین قدرت ماورایی
+What should never be said at a job interview? | Que ne faut-il jamais dire à un entretien d'embauche ? | Чего нельзя говорить на собеседовании? | در مصاحبهٔ کاری چه چیزی را هرگز نباید گفت؟
+A message in a bottle says only this | Le seul message dans la bouteille | В бутылке записка, а в ней только это | در بطریِ روی دریا فقط همین نوشته شده بود
+What woke the whole street at four in the morning? | Qu'est-ce qui a réveillé toute la rue à quatre heures ? | Что разбудило всю улицу в четыре утра? | ساعت چهار صبح چه چیزی کل کوچه را بیدار کرد؟
+The new rule in our house | La nouvelle règle à la maison | Новое правило в нашем доме | قانون تازهٔ خانهٔ ما
+What would a dinosaur post online? | Que publierait un dinosaure ? | Что выложил бы в сеть динозавр? | یک دایناسور در اینترنت چه می‌گذاشت؟
+The last thing a magician should lose | La dernière chose qu'un magicien devrait perdre | Чего фокуснику точно нельзя терять | شعبده‌باز چه چیزی را هرگز نباید گم کند؟
+An honest slogan for the gym | Un slogan honnête pour la salle de sport | Честный лозунг спортзала | یک شعار صادقانه برای باشگاه ورزشی
+What is the king really afraid of? | De quoi le roi a-t-il vraiment peur ? | Чего на самом деле боится король? | پادشاه واقعاً از چه می‌ترسد؟
+A reason to stay in bed all day | Une raison de rester au lit toute la journée | Причина весь день не вставать с кровати | یک دلیل خوب برای تمام روز در رختخواب ماندن
+What did the astronaut forget at home? | Qu'est-ce que l'astronaute a oublié chez lui ? | Что космонавт забыл дома? | فضانورد چه چیزی را در خانه جا گذاشت؟
+The most useless invention | L'invention la plus inutile | Самое бесполезное изобретение | بی‌فایده‌ترین اختراع دنیا
+`);

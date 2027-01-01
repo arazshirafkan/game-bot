@@ -1,6 +1,7 @@
-// Four games for a group: bingo, a quiz, fill the gap, and the walk over the lost island.
+// Five games for a group: bingo, a quiz, fill the gap, quick wits, and the walk over the lost island.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { ANSWERS, COUNTRIES, FACTS, PROMPTS, say as inLang } from '../../tgcloud/lib/games/content.js';
+import { ANSWERS, COUNTRIES, FACTS, PROMPTS, QUESTIONS, say as inLang } from '../../tgcloud/lib/games/content.js';
+import { WIT_MAX } from '../../tgcloud/lib/games/party.js';
 import { lang, n, t } from '../i18n';
 import type { BoardProps } from '../screens/Room';
 import { haptic } from '../tg';
@@ -219,7 +220,50 @@ function Island({ room, busy, move }: BoardProps) {
   );
 }
 
-const GAME: Record<string, (p: BoardProps) => any> = { bingo: Bingo, trivia: Trivia, blanks: Blanks, island: Island };
+/* ---------- quick wits ---------- */
+
+function Quips({ room, busy, move }: BoardProps) {
+  const s = room.state;
+  const me = room.you;
+  const [text, setText] = useState('');
+  const key = `${s.round}${s.phase}`;
+  useEffect(() => { setText(''); if (s.phase === 'show') haptic.soft(); }, [key]);
+  const read = (x: any) => (x.card !== undefined ? inLang(ANSWERS[x.card], lang()) : x.text);
+  const live = me >= 0 && room.status === 'playing' && !!room.open?.includes(me);
+  const show = s.phase === 'show' || room.status !== 'playing';
+  return (
+    <div class="hf">
+      <TablePlayers room={room} calm note={(x) => <>⭐ {n(s.pts[x])}{show && s.add?.[x] ? <b class="plus"> +{n(s.add[x])}</b> : ''}{!show && (s.phase === 'write' ? s.said : s.votes)[x] !== null ? ' ✓' : ''}</>} />
+      <div class="gap-card" key={s.round}>
+        <small>{t('round_n', { n: s.round + 1 })}/{n(4)}</small>
+        <p>{inLang(QUESTIONS[s.q], lang())}</p>
+        {!show && <TimerRing key={key} left={room.left} total={room.turnSec} size={36} />}
+      </div>
+      {s.phase === 'write' && live && (
+        <form class="wit" onSubmit={(e) => { e.preventDefault(); if (text.trim() && !busy) { haptic.medium(); move({ type: 'say', text: text.trim() }); } }}>
+          <textarea value={text} maxLength={WIT_MAX} rows={2} dir="auto" placeholder={t('quips_ph')} aria-label={t('quips_ph')} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
+          <Button block disabled={busy || !text.trim()}>{t('quips_send')}</Button>
+        </form>
+      )}
+      {s.phase !== 'write' && (
+        <div class="gap-hand laid wits">
+          {(s.list as any[]).map((x, i) => {
+            const got = show ? (s.votes as (number | null)[]).map((v, k) => (v === i ? k : -1)).filter((k) => k >= 0) : [];
+            return (
+              <button key={i} data-i={i} style={{ '--i': i } as any} disabled={!live || i === s.own || s.phase !== 'vote'} class={`${me >= 0 && s.votes[me] === i ? 'on' : ''}${show && got.length && s.add[s.table[i]] > got.length ? ' best' : ''}`} onClick={() => { haptic.medium(); move({ type: 'vote', i }); }}>
+                <span dir="auto">{read(x)}</span>
+                {show ? <small>{nameOf(room, s.table[i])} · 👍 {n(got.length)}</small> : i === s.own ? <small>{t('quips_own')}</small> : null}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <p class="hint center">{show ? '' : live ? t(s.phase === 'write' ? 'quips_write' : 'quips_vote') : t('quips_wait')}</p>
+    </div>
+  );
+}
+
+const GAME: Record<string, (p: BoardProps) => any> = { bingo: Bingo, trivia: Trivia, blanks: Blanks, island: Island, quips: Quips };
 export default function Party(p: BoardProps) {
   const Game = GAME[p.room.game];
   return <Game {...p} />;

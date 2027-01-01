@@ -40,12 +40,15 @@ export function myTurn(room: RoomView) {
   return !!room && room.status === 'playing' && room.state && room.you >= 0 && (room.state.turn === room.you || !!room.open?.includes(room.you));
 }
 
+/* games in which everybody plays at once: the others are always on the move */
+const LIVE = ['clash', 'stacks', 'pairs', 'bounce'];
+
 function interval(room: RoomView, idleMs: number, chatting: boolean) {
   if (!room) return 1500;
   if (chatting) return 1200;
   let ms = 2000;
   if (room.status === 'waiting') ms = 1500;
-  else if (room.status === 'playing') ms = myTurn(room) && !room.open ? 2500 : 1100;
+  else if (room.status === 'playing') ms = room.game === 'march' ? 700 : LIVE.includes(room.game) ? 1000 : myTurn(room) && !room.open ? 2500 : 1100;
   else if (room.status === 'finished') ms = 2000;
   else ms = 6000;
   if (idleMs > 90000) ms = Math.max(ms, 4000);

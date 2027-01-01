@@ -18,7 +18,7 @@ import { MODS } from '../../tgcloud/lib/rooms.js';
 
 const OLD = 16;
 /* games where others may act too (calling a bluff, writing an answer …) */
-const ANYTIME = ['bluff', 'bingo', 'trivia', 'draw'];
+const ANYTIME = ['bluff', 'bingo', 'trivia', 'draw', 'pairs', 'clash', 'stacks', 'bounce', 'march'];
 const NEW = ROOM_GAMES.slice(OLD);
 
 /* What no other player may see: per game, the strings that must not be in seat's view. */
@@ -34,6 +34,11 @@ SECRETS.blanks = (s, seat) => s.active.filter((i) => i !== seat).map((i) => ({ t
 SECRETS.trivia = (s) => (s.phase === 'ask' ? [{ text: '"right":' }].filter(() => !s.log.some((e) => e.right !== undefined)) : []);
 SECRETS.draw = (s, seat) => (s.phase === 'draw' && seat !== s.drawer && !s.got.includes(seat) ? [{ text: `"word":${s.word},` }] : []).concat(seat === s.drawer ? [] : [{ text: '"words"' }]);
 for (const g of ['durak', 'president', 'sevens', 'predict', 'scat', 'hearts', 'spades', 'shelem', 'big2', 'bluff', 'maid', 'fish', 'gin', 'pasur', 'crib', 'truco', 'poker']) SECRETS[g] = cardsOf;
+SECRETS.baloot = (s, seat) => [].concat(...s.hands.filter((_, i) => i !== seat), s.rest).filter((c) => !JSON.stringify(s.log).includes(`"${c}"`) && c !== s.up && !JSON.stringify(s.shown).includes(`"${c}"`));
+SECRETS.quartet = (s) => (s.w ? [] : s.words.filter((w, k) => s.by[k] === null && !s.rows.some((r) => r.word === w)).map((text) => ({ text })));
+SECRETS.quips = (s, seat) => (s.phase === 'write' ? s.active.filter((i) => i !== seat && s.said[i]).map((i) => ({ text: JSON.stringify(s.said[i]) })).filter((x) => x.text !== JSON.stringify(s.said[seat])) : []);
+for (const g of ['pairs', 'clash', 'stacks']) SECRETS[g] = () => [{ text: '"seed"' }];
+SECRETS.march = (s, seat) => [{ text: JSON.stringify(s.cards[1 - seat]) }].filter((x) => x.text !== JSON.stringify(s.cards[seat]));
 SECRETS.blackjack = (s) => [{ text: '"deck"' }].concat(s.phase === 'play' && !s.log.some((e) => JSON.stringify(e).includes(s.dealer[1])) ? [s.dealer[1]] : []);
 
 function playOut(id, seats, seed, check) {
@@ -61,13 +66,13 @@ function playOut(id, seats, seed, check) {
     const seat = open[Math.floor(rng() * open.length)];
     check?.(g, s, seat, rng);
     const before = JSON.stringify(s);
-    const r = g.act(s, seat, g.auto(s, seat, rng), rng);
+    const r = g.act(s, seat, g.auto(s, seat, rng), rng, sec);
     assert.ok(!r.error, `${id}: the bot's move is allowed (${r.error})`);
     assert.equal(JSON.stringify(s), before, `${id}: act() doesn't change the state it was given`);
     s = r.state;
   }
   const o = g.outcome(s);
-  assert.ok(o.winners.length >= 1 && o.winners.every((w) => s.active.includes(w)), `${id}: winners are players`);
+  assert.ok((o.winners.length >= 1 || o.coop) && o.winners.every((w) => s.active.includes(w)), `${id}: winners are players`);
   return { s, n, rng };
 }
 

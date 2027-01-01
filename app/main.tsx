@@ -10,6 +10,7 @@ import './styles/screens.css';
 import './styles/games.css';
 import './styles/kit.css';
 import './styles/boards.css';
+import './styles/arcade.css';
 import './styles/party.css';
 import './styles/solo.css';
 import './styles/social.css';

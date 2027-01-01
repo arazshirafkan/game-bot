@@ -98,7 +98,7 @@ export const spotOf = (g, r, c) => [(2 * c + oddRow(g, r) + 1) * B.R, r * B.STEP
 const inRow = (g, r, c) => r >= 0 && r < B.ROWS && c >= 0 && c < B.COLS - oddRow(g, r);
 const around = (g, r, c) => { const o = oddRow(g, r); return [[r, c - 1], [r, c + 1], [r - 1, c - 1 + o], [r - 1, c + o], [r + 1, c - 1 + o], [r + 1, c + o]].filter(([y, x]) => inRow(g, y, x)); };
 const hues = (g) => Math.min(7, 4 + Math.floor(g.rows / 8));
-function bubbleRow(g) {
+export function bubbleRow(g) {
   g.shift = 1 - g.shift;
   const r = [];
   /* neighbours are often alike, so that there is something to hit */

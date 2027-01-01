@@ -1,5 +1,5 @@
 /*
- * Two word games in the language of the room (en, fr, ru, fa). Pure; the words come from lib/words/.
+ * Three word games in the language of the room (en, fr, ru, fa). Pure; the words come from lib/words/.
  *
  * Letters (2 to 4): eleven by eleven squares, seven letters in the hand. Lay a word that touches the others;
  *   every word it makes counts, with the double and triple squares under the new letters. All seven at once: 30
@@ -16,6 +16,7 @@ import * as pfr from '../words/play_fr.js';
 import * as pru from '../words/play_ru.js';
 import * as ru from '../words/ru.js';
 import { anySeat, leaders, nextSeat, perSeat, rules, seatsOf } from './cards.js';
+import { normalize, wellFormed } from './codeword.js';
 import { clone, logEvent, randInt, shuffle } from './util.js';
 
 const DATA = { en: [en, pen], fr: [fr, pfr], ru: [ru, pru], fa: [fa, pfa] };
@@ -379,3 +380,74 @@ function advance(s, rng) {
   s.round += 1;
   start(s, rng);
 }
+
+/* ---------- word quartet ---------- */
+
+const FOUR = [0, 1, 2, 3];
+export const TRIES = 16;
+/* 2 right place, 1 somewhere else in the word, 0 not there */
+export function marksOf(guess, word) {
+  const g = Array.from(guess);
+  const left = Array.from(word);
+  const m = g.map((c, i) => { if (left[i] !== c) return 0; left[i] = ''; return 2; });
+  return m.map((x, i) => { if (x) return x; const k = left.indexOf(g[i]); if (k < 0) return 0; left[k] = ''; return 1; });
+}
+export const quartet = rules({
+  SEATS: 2,
+  LEAVER_BECOMES_BOT: false,
+  TURN_SEC: 75,
+  TRIES,
+  create(opts, rng = Math.random) {
+    const lang = langOf(opts);
+    const words = shuffle(DATA[lang][0].ANSWERS.split(' ').slice(0, 1500), rng).slice(0, 4);
+    const s = { active: [0, 1], lang, words, by: [null, null, null, null], rows: [], green: FOUR.map(() => [0, 0, 0, 0, 0]), pts: [0, 0], turn: anySeat([0, 1], rng), w: null, log: [], seq: 0 };
+    logEvent(s, { type: 'start', seat: s.turn });
+    return s;
+  },
+  act(state, seat, a) {
+    if (state.w) return { error: 'GAME_OVER' };
+    if (seat !== state.turn) return { error: 'NOT_YOUR_TURN' };
+    const word = a?.type === 'guess' ? normalize(state.lang, a.word) : '';
+    if (!wellFormed(state.lang, word)) return { error: 'BAD_ACTION' };
+    if (!dictionary(state.lang).set.has(word)) return { error: 'NOT_A_WORD' };
+    if (state.rows.some((r) => r.word === word)) return { error: 'ALREADY_CHOSEN' };
+    const s = clone(state);
+    let add = 0;
+    const solved = [];
+    const marks = FOUR.map((k) => {
+      if (s.by[k] !== null) return null;
+      const m = marksOf(word, s.words[k]);
+      /* every letter put in its place for the first time is a point, the whole word three more */
+      m.forEach((x, i) => { if (x === 2 && !s.green[k][i]) { s.green[k][i] = 1; add += 1; } });
+      if (m.every((x) => x === 2)) { s.by[k] = seat; add += 3; solved.push(k); }
+      return m;
+    });
+    s.rows.push({ seat, word, marks });
+    s.pts[seat] += add;
+    logEvent(s, { type: 'guess', seat, word, add, solved });
+    if (s.by.every((x) => x !== null) || s.rows.length >= TRIES) {
+      s.w = leaders(s.pts, [0, 1]);
+      s.turn = -1;
+    } else s.turn = 1 - seat;
+    return { state: s };
+  },
+  auto(s, seat, rng = Math.random) {
+    const all = DATA[s.lang][0].ANSWERS.split(' ');
+    const used = s.rows.map((r) => r.word);
+    /* works on one of the words that are still open; not always with everything it knows */
+    const open = FOUR.filter((k) => s.by[k] === null);
+    const k = open.sort((a, b) => s.green[b].reduce((x, y) => x + y, 0) - s.green[a].reduce((x, y) => x + y, 0) || a - b)[0];
+    const know = s.rows.filter((r) => r.marks[k] && rng() < 0.9);
+    const from = randInt(all.length, rng);
+    for (let i = 0; i < all.length; i += 1) {
+      const w = all[(from + i) % all.length];
+      if (!used.includes(w) && know.every((r) => marksOf(r.word, w).every((x, j) => x === r.marks[k][j]))) return { type: 'guess', word: w };
+    }
+    return { type: 'guess', word: all.find((w) => !used.includes(w)) };
+  },
+  view(state) {
+    const s = clone(state);
+    s.words = state.words.map((w, k) => (state.w || state.by[k] !== null ? w : null));
+    return s;
+  },
+});

@@ -1,4 +1,5 @@
 // The taps of test/games-ui.mjs: PLAY[game] makes at least one move by hand on that game's board.
+import { freePairs } from '../tgcloud/lib/games/arcade.js';
 import { MILL_AT } from '../tgcloud/lib/games/boards.js';
 let count = 0;
 /* A room id the app accepts (12 letters and digits); opening its link creates the room. */
@@ -531,6 +532,99 @@ export const PLAY = {
       await wait(200);
       await c.shot(`1b-${phase}`);
       await made(c, phase, () => c.p.click(primary));
+    }
+  },
+  nine: aimed(0.45, 0.3),
+  cut: aimed(0.45, 0.3),
+  async flick(c) {
+    await c.p.locator('.forms button').nth(2).click();
+    await made(c, 'line-up', () => c.p.click(primary));
+    for (let k = 0; k < 2; k += 1) {
+      const r = await myMove(c, '.can-flick');
+      if (!r) return;
+      const [, x, y] = r.state.balls.find(([id]) => id && (id > 10 ? 1 : 0) === c.seat);
+      const at = (px, py) => (c.seat ? spot(c, (76 - px) / 76, (120 - py) / 120) : spot(c, px / 76, py / 120));
+      const [dy] = c.seat ? [-22] : [22];
+      await c.p.mouse.move(...(await at(x, y)));
+      await c.p.mouse.down();
+      await c.p.mouse.move(...(await at(x + 3, y + dy)), { steps: 5 });
+      await wait(150);
+      if (!k) await c.shot('1b-pull');
+      await made(c, 'flick', () => c.p.mouse.up());
+      await wait(500);
+    }
+  },
+  async baloot(c) {
+    let r = await myMove(c, '.acts .btn');
+    await c.shot('1b-bid');
+    await made(c, 'bid', () => c.p.click('.acts .btn:not(.secondary)'));
+    await trick(c);
+  },
+  async quartet(c) {
+    for (let k = 0; k < 2; k += 1) {
+      const r = await myMove(c, '.kb');
+      if (!r) return;
+      const { word } = c.mod.auto(r.state, c.seat, Math.random);
+      for (const x of word) await c.p.locator('.kb .key', { hasText: new RegExp(`^${x}$`, 'i') }).first().click();
+      if (!k) await c.shot('1b-typed');
+      await made(c, `guess ${word}`, () => c.p.click('.key.enter'));
+    }
+  },
+  async quips(c) {
+    await c.p.fill('.wit textarea', 'A very large cheese <b>');
+    await c.shot('1b-write');
+    await made(c, 'write', () => c.p.click('.wit .btn'));
+    await myMove(c, '.wits button:not([disabled])');
+    await c.shot('1c-vote');
+    await made(c, 'vote', () => c.p.locator('.wits button:not([disabled])').first().click());
+    await wait(1500);
+    await c.shot('1d-votes');
+  },
+  async pairs(c) {
+    for (let k = 0; k < 4; k += 1) {
+      const { state } = await c.room();
+      const [[a, b]] = freePairs(state.g[c.seat].t);
+      await c.p.click(`.pile-tile[data-p="${a}"]`);
+      await made(c, 'pair', () => c.p.click(`.pile-tile[data-p="${b}"]`));
+    }
+    await c.p.click('.race-top .chip.brand');
+    await c.shot('1b-hint');
+  },
+  async clash(c) {
+    for (const x of [0.3, 0.7, 0.5]) {
+      const b = await c.p.locator('.bubbles').boundingBox();
+      await made(c, 'shoot', () => c.p.mouse.click(b.x + b.width * x, b.y + b.height * 0.3));
+      await wait(700);
+    }
+  },
+  async stacks(c) {
+    for (let k = 0; k < 3; k += 1) {
+      await c.p.locator('.pad-keys .step').nth(k).click();
+      await made(c, 'drop', () => c.p.click('.pad-keys .btn'));
+      await wait(900);
+    }
+  },
+  async bounce(c) {
+    await made(c, 'jump', async () => { for (let k = 0; k < 7; k += 1) { await c.p.click('.bounce-field'); await wait(260); } });
+    await c.shot('1b-jump');
+  },
+  async march(c) {
+    for (let k = 0; k < 2; k += 1) {
+      for (let i = 0; i < 60; i += 1) { c.later(1); await wait(120); if (await c.p.locator('.march-cards button').nth(k).evaluate((e) => !e.classList.contains('dim'))) break; }
+      await c.p.locator('.march-cards button').nth(k).click();
+      await made(c, 'send', () => c.p.locator(`.march-field g[data-lane="${k + 1}"] rect`).click());
+      await wait(700);
+      await c.shot(`1b-sent${k}`);
+    }
+  },
+  async quest(c) {
+    await made(c, 'hero', () => c.p.click('[data-hero="mage"]'));
+    for (let k = 0; k < 3; k += 1) {
+      const r = await myMove(c, k ? '.quest-acts .btn, [data-way]' : '.quest-acts .btn');
+      if (!r) return;
+      if (r.state.phase === 'way') { await c.shot('1c-way'); await made(c, 'way', () => c.p.locator('[data-way]').nth(1).click()); } else await made(c, 'fight', () => c.p.locator('.quest-acts .btn').nth(k === 1 ? 1 : 0).click());
+      await wait(700);
+      await c.shot(`1b-fight${k}`);
     }
   },
 };

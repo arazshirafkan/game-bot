@@ -1,4 +1,4 @@
-// Eight-ball pool, carrom and glow discs: point where to shoot, set the power, let go. Every shot — yours and
+// Eight-ball, nine-ball, three-way pool, carrom and glow discs: point where to shoot, set the power, let go. Every shot — yours and
 // the others' — is the server's simulation shown again from the log.
 import { useEffect, useState } from 'preact/hooks';
 import * as rules from '../../tgcloud/lib/games/pool.js';
@@ -34,16 +34,17 @@ function cast(spots: Spot[], skip: number, x: number, y: number, ux: number, uy:
 
 export default function Pool({ room, busy, move }: BoardProps) {
   const s = room.state;
-  const g = room.game as 'pool' | 'carrom' | 'slide';
+  const g = room.game as 'pool' | 'nine' | 'cut' | 'carrom' | 'slide';
+  const cue3 = ['pool', 'nine', 'cut'].includes(g); /* the games with a white ball */
   const me = Math.max(room.you, 0);
-  const W: any = g === 'pool' ? rules.POOL : g === 'carrom' ? rules.CARROM : rules.SLIDE;
+  const W: any = cue3 ? rules.POOL : g === 'carrom' ? rules.CARROM : rules.SLIDE;
   const radius = (id: number) => (g === 'carrom' ? (id === 0 ? W.sr : W.r) : W.r);
   const mass = (id: number) => (g === 'carrom' && id === 0 ? 2.2 : 1);
   /* pool stands upright (the rack on top); in carrom your own line is below */
   const flip = g === 'carrom' && me === 1;
-  const [vw, vh] = g === 'pool' ? [W.h, W.w] : [W.w, W.h];
-  const view = (x: number, y: number): [number, number] => (g === 'pool' ? [y, vh - x] : flip ? [W.w - x, W.h - y] : [x, y]);
-  const world = (a: number, b: number): [number, number] => (g === 'pool' ? [vh - b, a] : flip ? [W.w - a, W.h - b] : [a, b]);
+  const [vw, vh] = cue3 ? [W.h, W.w] : [W.w, W.h];
+  const view = (x: number, y: number): [number, number] => (cue3 ? [y, vh - x] : flip ? [W.w - x, W.h - y] : [x, y]);
+  const world = (a: number, b: number): [number, number] => (cue3 ? [vh - b, a] : flip ? [W.w - a, W.h - b] : [a, b]);
 
   const [says, say] = useSays();
   const [banner, setBanner] = useState('');
@@ -55,6 +56,7 @@ export default function Pool({ room, busy, move }: BoardProps) {
       [b.vx, b.vy] = e.v;
       return play(W, from);
     }
+    if (e.type === 'out') { setBanner(t('battle_out', { name: nameOf(room, e.seat) })); return 1200; }
     if (e.type === 'group') { say(e.seat, t(`pool_${e.g}`)); return 0; }
     if (e.type === 'end' && g !== 'slide') {
       if (e.foul) { setBanner(t(`foul_${e.foul}`)); haptic.warning(); return 1300; }
@@ -67,7 +69,7 @@ export default function Pool({ room, busy, move }: BoardProps) {
   const mine = myTurn(room) && !animating;
 
   /* aiming */
-  const home: [number, number] = g === 'pool' ? [50, 50] : g === 'carrom' ? [50, rules.LINE[me]] : [30, 118];
+  const home: [number, number] = cue3 ? [50, 50] : g === 'carrom' ? [50, rules.LINE[me]] : [30, 118];
   const [aim, setAim] = useState<number | null>(null);
   const [power, setPower] = useState(0.6);
   const [x, setX] = useState(g === 'slide' ? 30 : 50);
@@ -75,15 +77,15 @@ export default function Pool({ room, busy, move }: BoardProps) {
   const [placing, setPlacing] = useState(false);
   useEffect(() => {
     setCue(null);
-    setPlacing(g === 'pool' && !!s.hand && s.turn === room.you);
+    setPlacing(cue3 && !!s.hand && s.turn === room.you);
     setAim(null);
   }, [room.ver]);
   const balls: Spot[] = spots || s.balls;
-  const cueBall = g === 'pool' ? s.balls[0] : null;
-  const start: [number, number] = g === 'pool' ? cue || [cueBall[1], cueBall[2]] : [x, home[1]];
-  const own = g === 'pool' ? rules.targets(s, me) : [];
+  const cueBall = cue3 ? s.balls[0] : null;
+  const start: [number, number] = cue3 ? cue || [cueBall[1], cueBall[2]] : [x, home[1]];
+  const own = cue3 ? rules.targets(s, me) : [];
   const first = own.length ? own.reduce((a: Spot, b: Spot) => ((b[1] - start[0]) ** 2 + (b[2] - start[1]) ** 2 < (a[1] - start[0]) ** 2 + (a[2] - start[1]) ** 2 ? b : a)) : null;
-  const angle = aim ?? (g === 'pool' ? (s.breaking || !first ? 0 : Math.atan2(first[2] - start[1], first[1] - start[0])) : g === 'carrom' ? Math.atan2(50 - start[1], 50 - start[0]) : -Math.PI / 2);
+  const angle = aim ?? (cue3 ? (s.breaking || !first ? 0 : Math.atan2(first[2] - start[1], first[1] - start[0])) : g === 'carrom' ? Math.atan2(50 - start[1], 50 - start[0]) : -Math.PI / 2);
   const free = g === 'carrom' ? rules.carrom.free(s, x, me) : true;
   const turn = (d: number) => setAim(angle + (d * Math.PI) / 360);
   const point = (a: number, b: number) => {
@@ -96,12 +98,12 @@ export default function Pool({ room, busy, move }: BoardProps) {
   };
   const shoot = () => {
     haptic.medium();
-    move({ type: 'shot', a: angle, p: power, ...(g === 'pool' ? (cue ? { x: cue[0], y: cue[1] } : {}) : { x }) });
+    move({ type: 'shot', a: angle, p: power, ...(cue3 ? (cue ? { x: cue[0], y: cue[1] } : {}) : { x }) });
   };
   const ux = Math.cos(angle);
   const uy = Math.sin(angle);
   const rr = g === 'carrom' ? W.sr : W.r;
-  const ray = mine && !placing ? cast(s.balls, g === 'pool' ? 0 : -1, start[0], start[1], ux, uy, (id) => rr + radius(id), W.w, W.h, rr) : null;
+  const ray = mine && !placing ? cast(s.balls, cue3 ? 0 : -1, start[0], start[1], ux, uy, (id) => rr + radius(id), W.w, W.h, rr) : null;
   const lines = [] as preact.JSX.Element[];
   if (ray) {
     const reach = g === 'slide' ? Math.min(ray.d, 40 + power * 50) : ray.d;
@@ -116,20 +118,22 @@ export default function Pool({ room, busy, move }: BoardProps) {
       lines.push(<line key="t" x1={a2} y1={b2} x2={a3} y2={b3} class="aim-line target" />);
     }
   }
-  const shown: Spot[] = balls.filter((b) => !(g === 'pool' && b[0] === 0 && mine && cue)).concat(mine && !spots ? (g === 'pool' ? (cue ? [[0, cue[0], cue[1]]] : []) : g === 'carrom' ? [[0, x, home[1]]] : [[me * 10 + s.thrown[me], x, 118]]) : []);
+  const shown: Spot[] = balls.filter((b) => !(cue3 && b[0] === 0 && mine && cue)).concat(mine && !spots ? (cue3 ? (cue ? [[0, cue[0], cue[1]]] : []) : g === 'carrom' ? [[0, x, home[1]]] : [[me * 10 + s.thrown[me], x, 118]]) : []);
 
   const note = (seat: number) => {
     if (g === 'slide') return `⭐ ${n(s.pts[seat])}${s.balls.length ? ` ${signed(rules.slide.now(s)[seat])}` : ''} · ${'●'.repeat(rules.slide.DISCS - s.thrown[seat])}`;
     if (g === 'carrom') return `${seat ? '⚫' : '⚪'} ${n(s.left[seat])}${s.queen === seat ? ' · 👑' : ''}`;
+    if (g === 'nine') return '🎱';
+    if (g === 'cut') return <bdi dir="ltr">{rules.cutRange(seat).map(n).join('–')} ({n(s.left[seat])})</bdi>;
     return s.group[seat] ? `${t(`pool_${s.group[seat]}`)} · ${n(s.left[seat])}` : t('pool_open');
   };
 
   return (
     <div class="hf">
-      <TablePlayers room={room} says={says} note={note} />
-      <div class={`cloth cloth-${g}`}>
-        <Scene w={vw} h={vh} cls={`tbl-${g}`} onDown={mine ? point : undefined} onMove={mine ? point : undefined}>
-          {g === 'pool' && (
+      <TablePlayers room={room} says={says} note={note} mark={(x) => (s.out?.includes(x) ? 'gone' : '')} />
+      <div class={`cloth cloth-${cue3 ? 'pool' : g}`}>
+        <Scene w={vw} h={vh} cls={`tbl-${cue3 ? 'pool' : g}`} onDown={mine ? point : undefined} onMove={mine ? point : undefined}>
+          {cue3 && (
             <>
               <rect width={vw} height={vh} rx="3" class="p-cloth" />
               <line x1="0" x2={vw} y1={vh - 50} y2={vh - 50} class="p-line" />
@@ -157,9 +161,10 @@ export default function Pool({ room, busy, move }: BoardProps) {
           {shown.map(([id, bx, by]) => {
             const [a, b] = view(bx, by);
             const r = radius(id);
-            if (g === 'pool') {
+            if (cue3) {
               return (
                 <g key={id} transform={`translate(${a} ${b})`}>
+                  {g === 'cut' && id > 0 && <circle r={r + 0.9} fill={COLORS[rules.cutOwner(id)]} />}
                   <circle r={r} fill={id > 8 ? '#fdfdf8' : colorOf(id)} class="ball" />
                   {id > 8 && <path d={`M${-r * 0.92} ${-r * 0.4}H${r * 0.92}V${r * 0.4}H${-r * 0.92}Z`} fill={colorOf(id)} />}
                   {id > 0 && <><circle r={r * 0.5} fill="#fff" /><text y={r * 0.27} class="ball-n">{id}</text></>}
@@ -174,7 +179,7 @@ export default function Pool({ room, busy, move }: BoardProps) {
         </Scene>
         <Banner text={banner} />
       </div>
-      <p class="hint center turn-line">{placing && mine ? t('pool_place') : animating ? ' ' : mine ? t(g === 'slide' ? 'slide_hint' : 'aim_hint') : turnLine(room)}</p>
+      <p class="hint center turn-line">{placing && mine ? t('pool_place') : animating ? ' ' : mine ? (g === 'nine' ? t('nine_hint', { n: own[0][0] }) : t(g === 'slide' ? 'slide_hint' : 'aim_hint')) : turnLine(room)}</p>
       {mine && placing && <div class="acts row"><button class="btn primary" onClick={() => { haptic.tap(); setPlacing(false); }}>{t('pool_place_ok')}</button></div>}
       {mine && !placing && (
         <Trigger power={power} setPower={setPower} turn={turn} onShoot={shoot} busy={busy || !free} label={t('shoot')}>

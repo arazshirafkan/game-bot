@@ -36,30 +36,33 @@ const BOARDS: Record<string, Load> = {
   mancala: () => import('../games/Mancala'),
   yacht: () => import('../games/Yacht'),
   mines: () => import('../games/Mines'),
-  ...from(['hearts', 'spades', 'shelem', 'predict'], () => import('../games/Tricks')),
+  ...from(['hearts', 'spades', 'shelem', 'predict', 'baloot'], () => import('../games/Tricks')),
   ...from(['big2', 'bluff', 'maid', 'fish', 'durak', 'president', 'sevens'], () => import('../games/Shed')),
   ...from(['gin', 'pasur', 'crib', 'truco', 'scat'], () => import('../games/Collect')),
   poker: () => import('../games/Poker'),
   blackjack: () => import('../games/Blackjack'),
-  ...from(['pool', 'carrom', 'slide'], () => import('../games/Pool')),
+  ...from(['pool', 'nine', 'cut', 'carrom', 'slide'], () => import('../games/Pool')),
   ...from(['bowling', 'golf'], () => import('../games/Lanes')),
   ...from(['darts', 'archery', 'hoops', 'cups', 'skee', 'penalty'], () => import('../games/Aim')),
   ...from(['tanks', 'arena'], () => import('../games/Battle')),
-  ...from(['letters', 'wordhunt'], () => import('../games/Words')),
+  ...from(['letters', 'wordhunt', 'quartet'], () => import('../games/Words')),
   snakes: () => import('../games/Snakes'),
   ...from(['go', 'polys', 'mill', 'walls'], () => import('../games/Boards')),
   ...from(['realm', 'legion', 'gems'], () => import('../games/War')),
   ...from(['estate'], () => import('../games/Estate')),
   ...from(['draw'], () => import('../games/Draw')),
-  ...from(['bingo', 'trivia', 'blanks', 'island'], () => import('../games/Party')),
+  ...from(['bingo', 'trivia', 'blanks', 'island', 'quips'], () => import('../games/Party')),
   ...from(['wolf', 'council'], () => import('../games/Secret')),
+  ...from(['pairs', 'clash', 'stacks', 'bounce', 'march'], () => import('../games/Arcade')),
+  quest: () => import('../games/Quest'),
+  flick: () => import('../games/Flick'),
   talk: () => import('../games/Lounge'),
 };
 
 /* The duels whose players stand in the shared header; every other board shows its players itself. */
 const SHARED_HEADER = ['ttt', 'bg', 'chess', 'reversi', 'dots', 'rps', 'checkers', 'sea', 'four', 'mancala', 'mines'];
 /* Partners sit opposite: the lobby shows two teams. */
-const TEAMS = ['hokm', 'spades', 'shelem'];
+const TEAMS = ['hokm', 'spades', 'shelem', 'baloot'];
 const MARKS: Record<string, string[]> = {
   ttt: ['❌', '⭕'], bg: ['⚪', '⚫'], chess: ['⚪', '⚫'], reversi: ['⚫', '⚪'], dots: ['🔵', '🔴'], checkers: ['⚪', '⚫'], four: ['🔴', '🟡'], mines: ['🔵', '🔴'],
 };
@@ -429,7 +432,9 @@ function Result({ room, act, busy, chat, onChat, voice }: { voice: VoiceState | 
   const names = res.winners.map((i: number) => seatName(room.seats[i], t, n)).filter(Boolean).join(' & ');
   let title = res.draw ? t('result_draw') : won ? t('result_win') : mine ? t('result_lose') : t('result_team_won', { names });
   if (!mine && !res.draw) title = t('result_team_won', { names });
-  const emoji = res.draw ? '🤝' : won ? '🏆' : mine ? '😔' : '🏁';
+  if (res.coop && mine) title = t(won ? 'coop_won' : 'coop_lost');
+  else if (res.coop && !res.winners.length) title = t('coop_lost');
+  const emoji = res.coop && !res.winners.length ? '🐉' : res.draw ? '🤝' : won ? '🏆' : mine ? '😔' : '🏁';
   return (
     <Overlay>
       {won && <div class="confetti">{Array.from({ length: 28 }, (_, i) => <i key={i} style={{ '--i': i, '--x': `${(i * 37) % 100}%`, '--d': `${((i * 53) % 11) * 70}ms`, '--t': `${1.5 + (i % 5) * 0.28}s` } as Record<string, string | number>} />)}</div>}
@@ -450,7 +455,7 @@ function Result({ room, act, busy, chat, onChat, voice }: { voice: VoiceState | 
       {room.game === 'chess' && room.state.result && <p class="hint">{t(`chess_${room.state.result}`)}</p>}
       {['wolf', 'council'].includes(room.game) && <p class="hint">{room.game === 'wolf' ? '🐺' : '🗡️'} {room.seats.map((s: any, i: number) => (room.state.roles?.[i] === 'wolf' || room.state.spies?.[i] === 1 ? seatName(s, t, n) : '')).filter(Boolean).join(t('comma'))}</p>}
       {room.state.pts && <Standings room={room} winners={res.winners} />}
-      {['spades', 'shelem'].includes(room.game) && <p class="hint">{t('score_line', { a: room.state.score[Math.max(room.you, 0) % 2], b: room.state.score[1 - (Math.max(room.you, 0) % 2)] })}</p>}
+      {['spades', 'shelem', 'baloot'].includes(room.game) && <p class="hint">{t('score_line', { a: room.state.score[Math.max(room.you, 0) % 2], b: room.state.score[1 - (Math.max(room.you, 0) % 2)] })}</p>}
       {mine && room.gain && (room.gain.coins > 0 || room.gain.rating !== undefined) && (
         <div class="chips earned">
           {room.gain.rating !== undefined && <span class={`chip ${room.gain.rating < 0 ? '' : 'gold'}`}><Icon name="trophy" size={14} />{t('rank_change', { n: signed(room.gain.rating) })}</span>}

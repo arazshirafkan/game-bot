@@ -246,4 +246,59 @@ ${[[58, 38, 44, 7], [38, 78, 44, 7], [96.500, 58, 7, 44], [56.500, 38, 7, 44]].m
   talk: on('tk', '#ff5f8f', '#5b2bd8', `<g fill="none" stroke="#fff" stroke-linecap="round" stroke-width="5"><path d="M44 42Q34 60 44 78M116 42Q126 60 116 78" opacity=".75"/><path d="M31 32Q14 60 31 88M129 32Q146 60 129 88" opacity=".38"/></g>
 <path d="M58 54V60A22 22 0 0 0 102 60V54M80 82V100M64 101H96" transform="translate(0 3)" fill="none" stroke="#000" stroke-opacity=".28" stroke-width="6" stroke-linecap="round"/><path d="M58 54V60A22 22 0 0 0 102 60V54M80 82V100M64 101H96" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
 <rect x="66" y="20" width="28" height="52" rx="14" fill="#ffd76a"/><path d="M66 38H80M66 48H80M66 58H80" stroke="#b36a12" stroke-width="3" stroke-linecap="round"/><path d="M86 28V46" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".8"/>`),
+
+  pairs: on('pr', '#1fae7d', '#0a4a4f', (() => {
+    const t = (x, y, r, f, glow = '') => `<g transform="translate(${x} ${y}) rotate(${r})"><rect x="-15" y="-17" width="33" height="43" rx="6" opacity=".28"/><rect x="-17" y="-16" width="34" height="42" rx="6" fill="#c9a05a"/><rect x="-17" y="-20" width="34" height="42" rx="6" fill="#fffaf0"${glow}/>${f}</g>`;
+    const sun = `<circle cy="1" r="7" fill="#ff5a3c"/>${range(8).map((i) => `<path d="M0-9.500V-13" transform="translate(0 1) rotate(${i * 45})" stroke="#ff9f1c" stroke-width="2.800" stroke-linecap="round"/>`).join('')}`;
+    const leaf = '<path d="M0-12C11-8 11 8 0 14-11 8-11-8 0-12Z" fill="#2fae5f"/><path d="M0-7V13" stroke="#fff" stroke-width="1.600"/>';
+    const drop = '<path d="M0-12C6-4 9 0 9 5A9 9 0 0 1-9 5C-9 0-6-4 0-12Z" fill="#3b9dff"/>';
+    return t(42, 36, 0, leaf) + t(80, 30, 0, drop) + t(118, 36, 0, leaf) + t(61, 62, 0, drop) + t(99, 62, 0, leaf) + t(52, 86, -7, sun, ' stroke="#ffd23f" stroke-width="3.500"') + t(108, 86, 7, sun, ' stroke="#ffd23f" stroke-width="3.500"') + spark(80, 92, 1.5, '#ffe58a');
+  })()),
+
+  clash: on('ca', '#2b5bd7', '#5a1f8f', `<path d="M80 0 88 24 74 46 90 70 76 94 82 120" fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round" opacity=".9"/><path d="M80 0 88 24 74 46 90 70 76 94 82 120" fill="none" stroke="#ffd23f" stroke-width="3" stroke-linejoin="round"/>
+${[[20, 16, '#ff4d6d'], [44, 16, '#ffc93c'], [32, 36, '#ff4d6d'], [56, 37, '#3ba7ff'], [20, 56, '#3ddc84']].map(([x, y, c]) => ball(x, y, 11.5, c)).join('')}${[[116, 16, '#3ba7ff'], [140, 16, '#a66bff'], [128, 36, '#a66bff'], [104, 37, '#3ddc84'], [140, 56, '#ffc93c']].map(([x, y, c]) => ball(x, y, 11.5, c)).join('')}
+${ball(44, 94, 15, '#ffc93c')}${ball(116, 94, 15, '#ff4d6d')}<path d="M46 74 51 58M114 74 109 58" stroke="#fff" stroke-width="3.400" stroke-dasharray=".1 6.500" stroke-linecap="round"/>`),
+
+  stacks: on('sk2', '#6a4bff', '#1a1458', `<rect x="36" y="6" width="88" height="110" rx="10" opacity=".3"/>
+${[[48, 104, '#ff4d6d'], [70, 104, '#3ba7ff'], [92, 104, '#3ddc84'], [114, 104, '#8a90a6'], [48, 82, '#ff4d6d'], [70, 82, '#ffc93c'], [114, 82, '#3ba7ff'], [48, 60, '#3ddc84']].map(([x, y, c]) => block(x, y, 20, c)).join('')}
+<path d="M84 8V2M92 8V0M100 8V2" stroke="#fff" stroke-width="2.600" stroke-linecap="round" opacity=".5"/>${block(92, 20, 20, '#ffc93c')}${block(92, 41, 20, '#ff4d6d')}${block(92, 62, 20, '#3ba7ff')}<path d="M84 80 92 88 100 80" fill="none" stroke="#fff" stroke-width="3.600" stroke-linecap="round" stroke-linejoin="round"/>${star(18, 30, 0.9)}${star(142, 54, 1.1)}`),
+
+  bounce: on('bc', '#2a2250', '#0d0a24', `${[24, 62].map((y, k) => ['#ff3d6e', '#21c7ff', '#ffc93c', '#8b5cff', '#ff3d6e'].map((c, i) => `<rect x="${i * 38 - 14 - k * 20 + (k ? 8 : 0)}" y="${y}" width="36" height="9" rx="4.500" fill="${c}"/>`).join('')).join('')}
+<path d="M80 110V74" stroke="#21c7ff" stroke-width="12" stroke-linecap="round" opacity=".22"/><path d="M80 106V84" stroke="#21c7ff" stroke-width="7" stroke-linecap="round" opacity=".35"/>${ball(80, 50, 11, '#21c7ff')}<path d="M62 112H98" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".7"/>${spark(28, 46, 0.9)}${spark(134, 92, 1.1)}${spark(120, 46, 0.7)}`),
+
+  march: on('ma', '#7bc74d', '#24713f', `${range(3).map((i) => `<rect x="${24 + i * 39}" y="-4" width="34" height="128" rx="7" fill="#fff" opacity="${i % 2 ? 0.2 : 0.12}"/>`).join('')}
+<g transform="translate(80 79)"><ellipse cy="25" rx="24" ry="5" opacity=".28"/><path d="M-22 4C-22-16 22-16 22 4 22 24-22 24-22 4Z" fill="#8a5a3c"/><path d="M-15-9-20-20-7-13ZM15-9 20-20 7-13Z" fill="#6d4329"/><ellipse cy="9" rx="10" ry="7" fill="#e8b49a"/><circle cx="-3.500" cy="9" r="1.700" fill="#4a2a1a"/><circle cx="3.500" cy="9" r="1.700" fill="#4a2a1a"/><circle cx="-9" cy="-2" r="2.400"/><circle cx="9" cy="-2" r="2.400"/><path d="M-11 15C-14 13-15 9-14 6M11 15C14 13 15 9 14 6" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/></g>
+<g transform="translate(80 29)"><ellipse cy="17" rx="17" ry="4" opacity=".28"/><path d="M-16 2C-16-13 16-13 16 2 16 18-16 18-16 2Z" fill="#aeb6c9"/><circle cx="-14" cy="-10" r="8" fill="#8f98ae"/><circle cx="14" cy="-10" r="8" fill="#8f98ae"/><circle cx="-6" r="2.200"/><circle cx="6" r="2.200"/><circle cy="7" r="3" fill="#ff8da1"/></g>
+<path d="M41 92V66M33 74 41 65 49 74" fill="none" stroke="#2f9bff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M119 30V56M111 48 119 57 127 48" fill="none" stroke="#ff4d6d" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`),
+
+  quest: on('qe', '#ff8a3d', '#4a1030', `<path d="M0 120V84L26 54 46 78 72 40 104 82 128 58 160 92V120Z" fill="#260a22" opacity=".6"/>
+<path d="M70 96C48 92 40 70 54 52 64 38 86 36 96 46L122 34 112 50 126 56 110 62C106 74 92 76 86 72 78 80 84 90 98 92Z" fill="#37b36b"/><path d="M58 48 52 34 66 42ZM74 41 74 26 84 39Z" fill="#ffd23f"/><circle cx="99" cy="51" r="3.600" fill="#fff"/><circle cx="100" cy="51" r="1.800"/><path d="M110 62 126 56 122 64 116 62 112 68Z" fill="#fff"/><path d="M124 60C136 56 146 62 154 56 150 66 142 70 128 66Z" fill="#ffc531"/>
+<g transform="translate(38 88)"><path d="M0-20 17-10V10L0 20-17 10V-10Z" transform="translate(1.500 3)" opacity=".35"/><path d="M0-20 17-10V10L0 20-17 10V-10Z" fill="#7d5cff"/><path d="M0-12 11 7H-11Z" fill="#a48dff"/><path d="M0-20V-12M17-10 0-12-17-10M-17 10-11 7M17 10 11 7M0 20-11 7M0 20 11 7M17-10 11 7M-17-10-11 7" stroke="#fff" stroke-opacity=".55" stroke-width="1.400" fill="none"/>${word(0, 5, 11, '20', '#fff')}</g>`),
+
+  flick: on('fl', '#2fae5f', '#0c4a2c', `${range(4).map((i) => `<rect y="${i * 34}" width="160" height="17" fill="#fff" opacity=".07"/>`).join('')}<g fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="2.400"><path d="M0 62H160"/><circle cx="80" cy="62" r="21"/><path d="M50 0V16H110V0"/></g>
+${[[44, 88], [80, 100]].map(([x, y]) => chip(x, y, 15, '#2f7bff')).join('')}${[[52, 32], [112, 44]].map(([x, y]) => chip(x, y, 14, '#ff4d6d')).join('')}
+<path d="M58 78 88 60" stroke="#fff" stroke-width="3.600" stroke-dasharray=".1 7" stroke-linecap="round"/>${ball(100, 72, 11, '#fff', '<path d="M0-5 4.800-1.500 3 4.100H-3L-4.800-1.500Z" fill="#1c1f2b"/><path d="M0-5V-11M4.800-1.500 10.500-3.400M3 4.100 6.500 9M-3 4.100-6.500 9M-4.800-1.500-10.500-3.400" stroke="#1c1f2b" stroke-width="1.500"/>')}`),
+
+  nine: on('ni', '#1473c9', '#0a2b5c', (() => {
+    const c = ['#ffc531', '#2563eb', '#e23b3b', '#7c3aed', '#f97316', '#15803d', '#8b1e2d', '#1b1b22'];
+    const at = [[80, 20], [67, 42], [93, 42], [54, 64], [106, 64], [67, 86], [93, 86], [80, 108]];
+    return `${at.map(([x, y], i) => ball(x, y, 12, c[i], `<circle r="5.400" fill="#fff"/>${word(0, 2.9, 8, i + 1, '#1b1b22')}`)).join('')}<clipPath id="ni_c"><circle r="17"/></clipPath>${ball(80, 64, 17, '#fffdf5', `<rect x="-17" y="-9" width="34" height="18" fill="#ffc531" clip-path="url(#ni_c)"/><circle r="7.800" fill="#fff"/>${word(0, 4.3, 12, '9', '#1b1b22')}`)}<path d="M8 112 46 82" stroke="#f1d3a2" stroke-width="5" stroke-linecap="round"/><path d="M44 83.500 48 80.500" stroke="#dff3ff" stroke-width="5"/>${spark(134, 26, 1.2)}`;
+  })()),
+
+  cut: on('ct', '#0f8f72', '#06393c', `<circle cx="80" cy="62" r="46" fill="none" stroke="#fff" stroke-opacity=".18" stroke-width="12"/>
+${[[80, 24, '#ffc531', '5'], [66, 38, '#ffc531', '2'], [94, 38, '#ffc531', '1']].map(([x, y, c, v]) => ball(x, y, 11.5, c, `<circle r="5.400" fill="#fff"/>${word(0, 2.9, 8, v, '#1b1b22')}`)).join('')}
+${[[36, 76, '#3b82f6', '9'], [50, 90, '#3b82f6', '6'], [30, 97, '#3b82f6', '8']].map(([x, y, c, v]) => ball(x, y, 11.5, c, `<circle r="5.400" fill="#fff"/>${word(0, 2.9, 8, v, '#1b1b22')}`)).join('')}
+${[[124, 76, '#ef4461', '14'], [110, 90, '#ef4461', '11'], [131, 97, '#ef4461', '12']].map(([x, y, c, v]) => ball(x, y, 11.5, c, `<circle r="5.400" fill="#fff"/>${word(0, 2.7, 7, v, '#1b1b22')}`)).join('')}${ball(80, 68, 12.5, '#fffdf5')}`),
+
+  baloot: on('ba', '#e29a2d', '#7a2f12', `${range(12).map((i) => `<path d="M0-30 5-46H-5Z" transform="translate(80 38) rotate(${i * 30})" fill="#ffe08a" opacity=".55"/>`).join('')}<circle cx="80" cy="38" r="26" fill="#ffd23f" opacity=".85"/>
+${card(40, 78, -20, '9', 'S', 0.94)}${card(120, 78, 20, 'A', 'H', 0.94)}${card(80, 72, 0, 'J', 'S', 1.1)}`),
+
+  quartet: on('qt', '#3c7bff', '#1d1f6e', (() => {
+    const c = { g: '#2fb968', y: '#f2b51f', w: '#fff', n: '#7f8cc4' };
+    const box = (x, y, rows) => rows.map((r, j) => r.split('').map((k, i) => `<rect x="${x + i * 13}" y="${y + j * 13 + 1.5}" width="11.500" height="11.500" rx="3" opacity=".25"/><rect x="${x + i * 13}" y="${y + j * 13}" width="11.500" height="11.500" rx="3" fill="${c[k]}"/>`).join('')).join('');
+    return `${box(12, 10, ['nynng', 'gnyng', 'ggggg'])}${box(85, 10, ['ynnnn', 'nygnn', 'gyggn'])}${box(12, 72, ['nngyn', 'ngggn', 'ynnng'])}${box(85, 72, ['gnnyn', 'ggnnn', 'ggggg'])}<circle cx="80" cy="60" r="17" opacity=".3"/><circle cx="80" cy="58" r="17" fill="#ffd23f"/>${word(80, 66.5, 24, '4', '#4a2c10')}`;
+  })()),
+
+  quips: on('qi', '#ff6b9d', '#6a2bd9', `<path d="M16 22A12 12 0 0 1 28 10H92A12 12 0 0 1 104 22V48A12 12 0 0 1 92 60H46L28 76V60A12 12 0 0 1 16 48Z" transform="translate(1.500 3)" opacity=".25"/><path d="M16 22A12 12 0 0 1 28 10H92A12 12 0 0 1 104 22V48A12 12 0 0 1 92 60H46L28 76V60A12 12 0 0 1 16 48Z" fill="#fff"/><path d="M30 26H88M30 42H70" stroke="#d9c8f5" stroke-width="6" stroke-linecap="round"/>
+<g transform="translate(106 78)"><circle cx="1.500" cy="4" r="31" opacity=".28"/><circle r="31" fill="#ffd23f"/><path d="M-20-7Q-13-15-6-7M6-7Q13-15 20-7" fill="none" stroke="#5a3408" stroke-width="4.200" stroke-linecap="round"/><path d="M-18 4H18C18 26-18 26-18 4Z" fill="#7a2130"/><path d="M-9 18C-5 12 7 12 10 17 5 22-4 22-9 18Z" fill="#ff7f96"/><path d="M-25-2C-31 4-31 9-27 10-23 10-23 4-25-2ZM25-2C31 4 31 9 27 10 23 10 23 4 25-2Z" fill="#4fc3ff"/></g>${star(36, 98, 1.2)}${spark(128, 24, 1.3)}`),
 };

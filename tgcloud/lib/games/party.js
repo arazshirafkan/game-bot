@@ -1,5 +1,5 @@
 /*
- * Four games for a group. Pure; the texts are in content.js and only numbers of lines are kept here.
+ * Five games for a group. Pure; the texts are in content.js and only numbers of lines are kept here.
  *
  * Bingo (2 to 8): numbers are called one after another; tap them on your card. First to three lines wins.
  * Quiz (2 to 8): ten questions (flags, capitals, sizes, sums, rows of numbers, true or false), fifteen seconds
@@ -10,11 +10,14 @@
  *   back. What is found is shared by those still walking; who turns back takes theirs home, and what lay on
  *   the way. When the same danger turns up twice, those still walking lose all they found on this walk.
  *
+ * Quick wits (3 to 8): four questions without a right answer. Everybody writes one, then all vote for another's without
+ *   knowing whose it is. A vote is a point, the most votes of a round two more.
+ *
  * Bots in the games against the clock say { type: 'auto' } once; from then on tick() plays for them at the
  * moments they planned.
  */
 import { leaders, perSeat, rules, seatsOf } from './cards.js';
-import { ANSWERS, COUNTRIES, FACTS, PROMPTS } from './content.js';
+import { ANSWERS, COUNTRIES, FACTS, PROMPTS, QUESTIONS } from './content.js';
 import { clone, logEvent, randInt, shuffle } from './util.js';
 
 const range = (n) => Array.from({ length: n }, (_, i) => i);
@@ -412,4 +415,97 @@ function over(s, rng) {
     return;
   }
   setOff(s, rng);
+}
+
+/* ---------- quick wits ---------- */
+
+const ASKED = 4;
+export const WIT_MAX = 70;
+export const quips = rules({
+  SEATS: 8,
+  MIN_SEATS: 3,
+  BOT_FILL: 4,
+  TURN_SEC: 75,
+  LOOSE: true,
+  ASKED,
+  create(opts, rng = Math.random) {
+    const active = seatsOf(opts, 8, 3);
+    const s = { active, ask: shuffle(range(QUESTIONS.length), rng).slice(0, ASKED), round: 0, pts: perSeat(8, active, () => 0), turn: -1, w: null, log: [], seq: 0 };
+    startWits(s);
+    return s;
+  },
+  clock: (s) => `${s.round}${s.phase}`,
+  turnSec: (s) => ({ write: 75, vote: 40, show: 9 }[s.phase]),
+  waiting(s) {
+    if (s.w || s.phase === 'show') return [];
+    return s.active.filter((i) => s[s.phase === 'write' ? 'said' : 'votes'][i] === null && (s.phase === 'write' || s.table.some((x) => x !== i)));
+  },
+  act(state, seat, a, rng = Math.random) {
+    if (state.w) return { error: 'GAME_OVER' };
+    if (!quips.waiting(state).includes(seat)) return { error: 'NOT_NOW' };
+    const s = clone(state);
+    if (s.phase === 'write') {
+      if (a?.type !== 'say') return { error: 'BAD_ACTION' };
+      const text = typeof a.text === 'string' ? a.text.replace(/\s+/g, ' ').trim() : '';
+      if (Number.isInteger(a.card) && a.card >= 0 && a.card < ANSWERS.length) s.said[seat] = { card: a.card };
+      else if (text && text.length <= WIT_MAX) s.said[seat] = { text };
+      else return { error: 'BAD_ACTION' };
+      if (!quips.waiting(s).length) toVote(s, rng);
+      return { state: s };
+    }
+    if (a?.type !== 'vote' || !Number.isInteger(a.i) || s.table[a.i] === undefined || s.table[a.i] === seat) return { error: 'BAD_ACTION' };
+    s.votes[seat] = a.i;
+    if (!quips.waiting(s).length) countVotes(s);
+    return { state: s };
+  },
+  expire(state, rng = Math.random) {
+    if (state.w) return null;
+    const s = clone(state);
+    if (s.phase === 'write') toVote(s, rng);
+    else if (s.phase === 'vote') countVotes(s);
+    else if (s.round + 1 >= ASKED) s.w = leaders(s.pts, s.active);
+    else { s.round += 1; startWits(s); }
+    return s;
+  },
+  auto(s, seat, rng = Math.random) {
+    if (s.phase === 'write') return { type: 'say', card: randInt(ANSWERS.length, rng) };
+    const can = s.table.map((x, i) => i).filter((i) => s.table[i] !== seat);
+    return { type: 'vote', i: can[randInt(can.length, rng)] };
+  },
+  view(state, seat) {
+    const s = clone(state);
+    s.q = state.ask[state.round];
+    delete s.ask;
+    const open = s.phase === 'show' || s.w;
+    /* the answers without their owners; `own`: which one is mine */
+    s.list = state.table.map((i) => state.said[i]);
+    s.own = state.table.indexOf(seat);
+    if (!open) {
+      s.table = [];
+      s.said = state.said.map((x, i) => (i === seat || x === null ? x : 1));
+      s.votes = state.votes.map((x, i) => (i === seat || x === null ? x : 1));
+    }
+    return s;
+  },
+});
+function startWits(s) {
+  s.phase = 'write';
+  s.said = perSeat(8, s.active, () => null);
+  s.votes = perSeat(8, s.active, () => null);
+  s.table = [];
+  logEvent(s, { type: 'ask', round: s.round });
+}
+function toVote(s, rng) {
+  s.table = shuffle(s.active.filter((i) => s.said[i]), rng);
+  s.phase = 'vote';
+  /* nothing to choose from: on to the result */
+  if (s.table.length < 2) countVotes(s);
+}
+function countVotes(s) {
+  const got = s.table.map((_, i) => s.votes.filter((v) => v === i).length);
+  const top = Math.max(0, ...got);
+  s.add = perSeat(8, s.active, (i) => { const k = s.table.indexOf(i); return k < 0 ? 0 : got[k] + (top && got[k] === top ? 2 : 0); });
+  for (const i of s.active) s.pts[i] += s.add[i];
+  s.phase = 'show';
+  logEvent(s, { type: 'votes', got });
 }

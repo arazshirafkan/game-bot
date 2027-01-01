@@ -68,6 +68,7 @@ export const ROOM_GAMES = [
   'pool', 'darts', 'bowling', 'golf', 'penalty', 'hoops', 'carrom', 'archery', 'tanks', 'arena', 'cups', 'skee', 'slide',
   'letters', 'wordhunt', 'estate', 'realm', 'gems', 'polys', 'go', 'legion',
   'draw', 'trivia', 'bingo', 'blanks', 'island', 'wolf', 'council',
+  'pairs', 'clash', 'stacks', 'bounce', 'march', 'quest', 'flick', 'nine', 'cut', 'baloot', 'quartet', 'quips',
 ];
 /* Solo games played from a seed and replayed by the server (lib/solo.js); their score is the best one, not a sum. */
 export const BEST_GAMES = ['fusion', 'tiles', 'bubble', 'burst', 'hop', 'dungeon', 'tubes', 'sweeper'];
@@ -77,16 +78,16 @@ const FIRST = ['hokm', 'ttt', 'chess', 'bg', 'codeword', 'ludo', 'haft', 'pool',
 export const GAMES = FIRST.concat(ROOM_GAMES.concat(BEST_GAMES).filter((g) => !FIRST.includes(g)));
 /* The home screen's filters (a game may be in several). */
 export const CATEGORIES = {
-  new: ['snakes', 'mill', 'walls', 'tubes', 'sweeper', 'durak', 'blackjack', 'president', 'sevens', 'predict', 'scat', 'pool', 'draw', 'shelem', 'poker', 'pasur', 'letters', 'wolf', 'penalty', 'bubble', 'tanks', 'bowling', 'golf', 'gems', 'realm', 'tiles', 'dungeon'],
-  card: ['hokm', 'pasur', 'shelem', 'haft', 'poker', 'hearts', 'spades', 'gin', 'bluff', 'big2', 'crib', 'truco', 'fish', 'maid', 'durak', 'president', 'sevens', 'blackjack', 'predict', 'scat'],
+  new: ['flick', 'baloot', 'march', 'clash', 'stacks', 'quest', 'pairs', 'bounce', 'nine', 'cut', 'quartet', 'quips', 'snakes', 'mill', 'walls', 'tubes', 'sweeper', 'durak', 'blackjack', 'president', 'sevens', 'predict', 'scat', 'pool', 'draw', 'shelem', 'poker', 'pasur', 'letters', 'wolf', 'penalty', 'bubble', 'tanks', 'bowling', 'golf', 'gems', 'realm', 'tiles', 'dungeon'],
+  card: ['hokm', 'pasur', 'shelem', 'haft', 'poker', 'hearts', 'spades', 'gin', 'bluff', 'big2', 'crib', 'truco', 'fish', 'maid', 'durak', 'president', 'sevens', 'blackjack', 'predict', 'scat', 'baloot'],
   board: ['chess', 'checkers', 'bg', 'domino', 'reversi', 'mancala', 'ludo', 'dots', 'estate', 'polys', 'go', 'letters', 'snakes', 'mill', 'walls'],
   dice: ['bg', 'ludo', 'yacht', 'snakes'],
-  quick: ['four', 'mines', 'sea', 'ttt', 'rps', 'dots', 'penalty', 'cups', 'arena', 'wordhunt', 'gems', 'trivia', 'bingo', 'snakes'],
+  quick: ['four', 'mines', 'sea', 'ttt', 'rps', 'dots', 'penalty', 'cups', 'arena', 'wordhunt', 'gems', 'trivia', 'bingo', 'snakes', 'pairs', 'clash', 'stacks', 'bounce', 'march'],
   solo: ['codeword', 'fusion', 'tiles', 'bubble', 'burst', 'hop', 'dungeon', 'tubes', 'sweeper'],
-  sport: ['pool', 'darts', 'bowling', 'golf', 'penalty', 'hoops', 'carrom', 'archery', 'cups', 'skee', 'slide'],
-  battle: ['tanks', 'arena', 'sea', 'chess', 'realm', 'gems', 'legion'],
-  word: ['letters', 'wordhunt', 'codeword', 'trivia'],
-  party: ['draw', 'trivia', 'blanks', 'bingo', 'island', 'wolf', 'council', 'rps'],
+  sport: ['pool', 'nine', 'cut', 'flick', 'darts', 'bowling', 'golf', 'penalty', 'hoops', 'carrom', 'archery', 'cups', 'skee', 'slide'],
+  battle: ['march', 'clash', 'stacks', 'quest', 'tanks', 'arena', 'sea', 'chess', 'realm', 'gems', 'legion'],
+  word: ['letters', 'wordhunt', 'quartet', 'codeword', 'trivia'],
+  party: ['draw', 'trivia', 'quips', 'quest', 'blanks', 'bingo', 'island', 'wolf', 'council', 'rps'],
 };
 /* Rooms without a game (a voice room): not in the lists of games. */
 export const TALK_ROOM = 'talk';
@@ -100,6 +101,7 @@ export const GAME_SEATS = {
   pool: [2, 2], darts: [2, 4], bowling: [2, 4], golf: [2, 4], penalty: [2, 2], hoops: [2, 4], carrom: [2, 2], archery: [2, 4], tanks: [2, 4], arena: [2, 4], cups: [2, 2], skee: [2, 4], slide: [2, 2],
   letters: [2, 4], wordhunt: [2, 6], estate: [2, 4], realm: [2, 4], gems: [2, 2], polys: [2, 4], go: [2, 2], legion: [2, 2],
   talk: [2, 8],
+  pairs: [2, 4], clash: [2, 4], stacks: [2, 4], bounce: [2, 4], march: [2, 2], quest: [2, 5], flick: [2, 2], nine: [2, 2], cut: [3, 3], baloot: [4, 4], quartet: [2, 2], quips: [3, 8],
   draw: [2, 8], trivia: [2, 8], bingo: [2, 8], blanks: [3, 8], island: [2, 6], wolf: [5, 8], council: [5, 8],
 };
 /* One or two letters per game in start payloads: <letter>_<room id>, or the letter alone for solo games. */
@@ -111,6 +113,7 @@ export const PAYLOAD_LETTER = {
   pool: 'ep', darts: 'da', bowling: 'bo', golf: 'go', penalty: 'pe', hoops: 'hp', carrom: 'ca', archery: 'ar', tanks: 'ta', arena: 'an', cups: 'cu', skee: 'sk', slide: 'sl',
   letters: 'le', wordhunt: 'wh', estate: 'es', realm: 're', gems: 'ge', polys: 'pl', go: 'gg', legion: 'lg',
   draw: 'dw', trivia: 'tv', bingo: 'bn', blanks: 'bk', island: 'is', wolf: 'wf', council: 'cc',
+  pairs: 'pi', clash: 'cl', stacks: 'st', bounce: 'bb', march: 'mr', quest: 'qu', flick: 'fk', nine: 'nb', cut: 'ct', baloot: 'bq', quartet: 'qt', quips: 'qp',
   talk: 'tk', snakes: 'sn', mill: 'ni', walls: 'wa', tubes: 'tu', sweeper: 'sw',
   tiles: 'ti', bubble: 'bu', burst: 'br', hop: 'ho', dungeon: 'du',
 };
@@ -118,7 +121,7 @@ export const PAYLOAD_LETTER = {
 /* ---------- people (lib/social.js, lib/clubs.js) ---------- */
 
 /* Ranked games: a duel against a real person, so every game two can play; not those decided by luck alone or by friends' votes. */
-export const RANKED_GAMES = ROOM_GAMES.filter((g) => GAME_SEATS[g][0] === 2 && !['rps', 'snakes', 'bingo', 'island', 'draw', 'blackjack', 'maid'].includes(g));
+export const RANKED_GAMES = ROOM_GAMES.filter((g) => GAME_SEATS[g][0] === 2 && !['rps', 'snakes', 'bingo', 'island', 'draw', 'blackjack', 'maid', 'quest'].includes(g));
 export const RATING = { start: 1000, floor: 100, k: 32, pairs: 5, least: 5 }; /* pairs: rated games of the same two in a day; least: games for an honour */
 export const ONLINE_SEC = 90;
 export const NICK_MAX = 20;
