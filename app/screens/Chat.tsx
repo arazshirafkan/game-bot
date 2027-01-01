@@ -21,14 +21,19 @@ const muted = () => {
   }
 };
 
-export function ChatBar({ chat, onOpen }: { chat: ChatState; onOpen: () => void }) {
+/* `on`: the player has the chat open; the button next to the bar closes it altogether (no messages, no bubbles). */
+export function ChatBar({ chat, on, setOn, onOpen }: { chat: ChatState; on: boolean; setOn: (on: boolean) => void; onOpen: () => void }) {
   const last = chat.list[chat.list.length - 1];
+  if (!on) return <button class="chat-bar off" onClick={() => { haptic.select(); setOn(true); }}><Icon name="chatoff" size={18} /><span class="ellipsis">{t('chat_is_off')}</span></button>;
   return (
+    <>
     <button class={`chat-bar${chat.unread ? ' fresh' : ''}`} onClick={() => { haptic.tap(); onOpen(); }} aria-label={t('chat')}>
       <Icon name="chat" size={18} />
       <span class="ellipsis">{last ? <><b>{last.me ? t('lobby_you') : last.name}:</b> <bdi>{textOf(last)}</bdi></> : t('chat_hint')}</span>
       {chat.unread > 0 && <i class="badge">{n(chat.unread)}</i>}
     </button>
+    <button class="help-btn chat-toggle" aria-label={t('chat_off')} title={t('chat_off')} onClick={() => { haptic.select(); setOn(false); }}><Icon name="chatoff" size={18} /></button>
+    </>
   );
 }
 

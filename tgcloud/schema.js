@@ -94,6 +94,22 @@ export const messages = table('messages', {
   byAt: index('idx_messages_at').on(t.at),
 }));
 
+/*
+ * Voice in a room: what one player's device says to another's to get a direct connection (lib/chat.js). The seats
+ * are those of the running game. Rows are only needed for seconds; old ones are deleted when a room is made.
+ */
+export const voiceSignals = table('voice_signals', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  room: text('room').notNull(),
+  fromSeat: integer('from_seat').notNull(),
+  toSeat: integer('to_seat').notNull(), /* -1: everyone */
+  body: text('body').notNull(),
+  at: integer('at').notNull().default(0),
+}, (t) => ({
+  byRoom: index('idx_voice_room').on(t.room, t.id),
+  byAt: index('idx_voice_at').on(t.at),
+}));
+
 /* Codeword games: one row per user, language and mode (free play reuses its row; daily: per day). */
 export const codeword = table('codeword', {
   id: integer('id').primaryKey({ autoIncrement: true }),

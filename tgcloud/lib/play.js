@@ -4,8 +4,8 @@
  * getState is the polling endpoint: { same: true } when nothing changed since `since`, plus the room's new
  * chat messages after the one the player has (`chat`: its id).
  */
-import { messagesAfter } from './chat.js';
-import { ROOM_GAMES } from './config.js';
+import { lastSignal, messagesAfter, signalsAfter } from './chat.js';
+import { ROOM_GAMES, VOICE_SERVERS } from './config.js';
 import { fail } from './endpoint.js';
 import { t } from './i18n/index.js';
 import { updateInvite } from './invite.js';
@@ -13,18 +13,48 @@ import { article } from './inline.js';
 import { botInfo, gameLink, openButton, payloadFor } from './links.js';
 import { getUser } from './store.js';
 import { esc, send, tryCall } from './tg.js';
-import { actionChange, ensureRoom, joinChange, loadRoom, moveChange, mutate, newRoomId, tickChange, validRoomId, view } from './rooms.js';
+import { actionChange, ensureRoom, joinChange, loadRoom, matchRooms, moveChange, mutate, newRoomId, roomOpts, RoomError, seatOf, tickChange, validRoomId, view } from './rooms.js';
 
 async function after(env, res) {
   if (res.started || res.finished || res.expired) await updateInvite(env.tg, res.room);
 }
 
+/*
+ * Takes a seat in the room of someone who looks for the same kind of game: the room, or null if there is none.
+ * `before`: only rooms older than this one of mine, so that two who search at the same moment don't swap rooms.
+ */
+async function findMatch(game, opts, env, before = null) {
+  for (const r of await matchRooms(game, opts, env.now)) {
+    if (before && !(r.createdAt < before.createdAt || (r.createdAt === before.createdAt && r.id < before.id))) break;
+    const res = await mutate(r.id, joinChange(env.from, env.chat, Math.random, env.now)).catch((err) => {
+      if (err instanceof RoomError) return null; /* gone or too busy: the next one */
+      throw err;
+    });
+    if (res && seatOf(res.room, env.user.user_id) >= 0) return res.room;
+  }
+  return null;
+}
+
+/* input: { game, size, voice, match }. `match`: play with whoever looks for the same; without it: a room for friends. */
 export async function createRoom(input, env) {
   if (!ROOM_GAMES.includes(input.game)) throw fail('BAD_GAME');
+  const opts = roomOpts(input.game, input);
+  const found = opts.match ? await findMatch(input.game, opts, env) : null;
+  if (found) return view(found, env.user.user_id, env.now);
   const id = newRoomId();
-  await ensureRoom({ id, game: input.game, creator: env.user.user_id, chat: env.chat, lang: env.user.lang });
-  const res = await mutate(id, joinChange(env.from, env.chat, Math.random, env.now));
+  await ensureRoom({ id, game: input.game, creator: env.user.user_id, chat: opts.match ? null : env.chat, lang: env.user.lang, opts });
+  const res = await mutate(id, joinChange(env.from, opts.match ? null : env.chat, Math.random, env.now));
   return view(res.room, env.user.user_id, env.now);
+}
+
+/* Someone who looks for opponents and sits alone moves to an older room that is looking too: its id, or null. */
+async function moveTogether(room, env) {
+  const me = env.user.user_id;
+  if (room.status !== 'waiting' || !room.opts.match || seatOf(room, me) < 0 || room.seats.filter((s) => s && !s.bot).length > 1) return null;
+  const to = await findMatch(room.game, room.opts, env, room);
+  if (!to || to.id === room.id) return null;
+  await mutate(room.id, actionChange(me, { action: 'leave' }, Math.random, env.now));
+  return to.id;
 }
 
 /* Tells invited players who haven't opened the room yet that someone is waiting for them there. */
@@ -68,11 +98,19 @@ export async function prepareInvite(input, env) {
 export async function getState(input, env) {
   const room = await loadRoom(input.room);
   if (!room) throw fail('NO_ROOM');
-  const res = await mutate(room.id, tickChange(Math.random, env.now));
+  const moved = await moveTogether(room, env);
+  if (moved) return { moved };
+  const me = env.user.user_id;
+  const res = await mutate(room.id, tickChange(Math.random, env.now, me));
   await after(env, res);
   const same = Number.isInteger(input.since) && input.since === res.room.ver;
   const out = same ? { same: true, ver: res.room.ver } : view(res.room, env.user.user_id, env.now);
   if (Number.isInteger(input.chat) && res.room.msgs > input.chat) out.chat = await messagesAfter(room.id, input.chat, env.user.user_id);
+  /* voice: the way to the others' devices once the game runs, then their messages (`sig`: the last one seen) */
+  if (res.room.opts.voice && seatOf(res.room, me) >= 0) {
+    if (Number.isInteger(input.sig)) out.signals = await signalsAfter(res.room, input.sig, seatOf(res.room, me));
+    else out.talk = { sig: await lastSignal(res.room), ice: VOICE_SERVERS };
+  }
   return out;
 }
 

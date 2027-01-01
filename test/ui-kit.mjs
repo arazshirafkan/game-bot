@@ -61,7 +61,7 @@ const BASE = `http://127.0.0.1:${server.address().port}/`;
 
 // ---------- browser ----------
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
 const pageErrors = [];
 
 const THEMES = {
@@ -86,8 +86,10 @@ assert.ok(TG_JS.includes('Serverless') && TG_JS.includes('switchInlineQuery'), '
  * web_app button (APP_URL?sp=<payload>: no start_param, no chat) — how invitations open when the bot
  * has no Main Mini App.
  */
-async function open(user, { start = '', chat = 'chat-1', scheme = 'light', page: pageParam = '', version = '9.1', inline = false, via = 'link' } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, permissions: ['clipboard-read', 'clipboard-write'] });
+async function open(user, { start = '', chat = 'chat-1', scheme = 'light', page: pageParam = '', version = '9.1', inline = false, via = 'link', mic = false } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, permissions: ['clipboard-read', 'clipboard-write'].concat(mic ? ['microphone'] : []) });
+  /* voice: the connections can be asked what they hear; no outside server is needed between two local pages */
+  if (mic) await ctx.addInitScript(() => { const P = window.RTCPeerConnection; window.__pcs = []; window.RTCPeerConnection = class extends P { constructor() { super({ iceServers: [] }); window.__pcs.push(this); } }; });
   await ctx.route('https://telegram.org/**', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: TG_JS }));
   await ctx.route('**/api/*', async (route) => {
     const req = route.request();

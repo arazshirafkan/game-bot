@@ -12,6 +12,8 @@ const SOLO: Record<string, () => Promise<{ default: ComponentType<{ game: string
   burst: solitaire,
   hop: solitaire,
   dungeon: solitaire,
+  tubes: solitaire,
+  sweeper: solitaire,
 };
 
 export function Solo({ game }: { game: string }) {

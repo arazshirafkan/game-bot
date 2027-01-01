@@ -134,6 +134,7 @@ export function App() {
         setLogin(true);
       },
       go: (r) => setStack((s) => s.concat([r])),
+      swap: (r) => setStack((s) => s.slice(0, -1).concat([r])),
       back: () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)),
       setTab: (tab) => setStack([{ name: 'tabs', tab }]),
       setLanguage: async (lang) => {

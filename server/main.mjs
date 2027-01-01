@@ -47,7 +47,7 @@ async function main() {
   const { createCtx } = await import('../tgcloud/lib/tg.js');
   const config = await import('../tgcloud/lib/config.js');
 
-  configure({ ownerId: settings.ownerId, appUrl: `${settings.origin}/` });
+  configure({ ownerId: settings.ownerId, appUrl: `${settings.origin}/`, turn: settings.turn });
   configureApi({ root: settings.apiRoot, token: settings.token });
   const site = loadSite(path.join(ROOT, 'dist'));
   fs.mkdirSync(settings.dataDir, { recursive: true });

@@ -53,6 +53,9 @@ export function readEnv(env = process.env) {
     contact: String(env.CONTACT || '').trim(),
     trustProxy: env.TRUST_PROXY === '1',
     takeover: env.BOT_TAKEOVER === 'yes',
+    /* voice between players behind strict networks: a TURN server of one's own (optional) */
+    turn: env.TURN_URL ? { urls: String(env.TURN_URL).split(',').map((x) => x.trim()).filter(Boolean), username: env.TURN_USERNAME || '', credential: env.TURN_PASSWORD || '' } : null,
   };
+  if (out.turn && !out.turn.urls.every((u) => /^turns?:/.test(u))) problems.push('TURN_URL must look like turn:turn.example.com:3478');
   return { settings: out, problems };
 }

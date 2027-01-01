@@ -114,16 +114,20 @@ await scenario('website: Google, then the games; settings show the account', asy
 let invite = '';
 await scenario('website: a room has its own address; the browser\'s back button and the page\'s own work', async () => {
   await sam.locator('.cover', { hasText: 'Tic-tac-toe' }).click();
+  await sam.locator('.setup .btn.secondary').click();
   await sam.locator('.lobby').waitFor();
   await sam.waitForFunction(() => location.search.startsWith('?sp=t_'));
   await sam.goBack();
   await sam.locator('.covers').waitFor();
   assert.equal(new URL(sam.url()).search, '');
   await sam.locator('.cover', { hasText: 'Tic-tac-toe' }).click();
+  await sam.locator('.setup .btn.secondary').click();
+  await sam.locator('.lobby').waitFor();
   await sam.locator('.site-back').click();
   await sam.locator('.covers').waitFor();
   await sam.waitForFunction(() => location.search === '');
   await sam.locator('.cover', { hasText: 'Tic-tac-toe' }).click();
+  await sam.locator('.setup .btn.secondary').click();
   await sam.locator('.lobby').waitFor();
   const url = sam.url();
   await sam.reload();
@@ -156,6 +160,7 @@ await scenario('website: a friend with the link signs in and lands in the room; 
   await shot(mina, '46-site-game-over');
   await mina.goto(`${ORIGIN}/`);
   await mina.locator('.cover').nth(1).click();
+  await mina.locator('.setup .btn.secondary').click();
   await mina.locator('.lobby').waitFor();
   await mina.locator('.lobby button', { hasText: 'دعوت' }).first().click();
   await mina.locator('.invite-sheet .btn').first().click();

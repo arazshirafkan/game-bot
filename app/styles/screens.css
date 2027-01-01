@@ -1173,3 +1173,175 @@
 .sheet .btn .badge {
   margin-inline-start: 4px;
 }
+
+/* ---------- before a game: players, voice, chat ---------- */
+
+.setup header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  text-align: start;
+}
+
+.setup header h2 {
+  margin: 0;
+}
+
+.setup > .hint {
+  margin: -4px 0 12px;
+  font-size: 12.5px;
+  text-align: start;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 46px;
+  margin-bottom: 8px;
+}
+
+.choice > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.choice > span svg {
+  color: var(--brand);
+}
+
+.choice .segmented {
+  flex: 0 1 230px;
+}
+
+.choice .segmented button {
+  min-width: 30px;
+  min-height: 36px;
+  padding-inline: 4px;
+}
+
+.setup .stack {
+  margin-top: 14px;
+}
+
+.seat-slot .seat {
+  height: 100%;
+}
+
+.lobby-choices {
+  padding: 10px 14px;
+}
+
+.lobby-choices .choice:last-child {
+  margin-bottom: 0;
+}
+
+.slot-4 { background: color-mix(in srgb, #a855f7 28%, transparent); }
+.slot-5 { background: color-mix(in srgb, #06b6d4 28%, transparent); }
+.slot-6 { background: color-mix(in srgb, #ec4899 28%, transparent); }
+.slot-7 { background: color-mix(in srgb, #84cc16 28%, transparent); }
+
+.chips {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ---------- voice ---------- */
+
+.voice-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mic {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 14px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: start;
+}
+
+.mic svg {
+  flex: none;
+  color: var(--bad);
+}
+
+.mic.on {
+  background: color-mix(in srgb, var(--ok) 16%, var(--surface));
+  border-color: color-mix(in srgb, var(--ok) 60%, transparent);
+}
+
+.mic.on svg {
+  color: var(--ok);
+}
+
+.voice-seats {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.voice-seats > div {
+  position: relative;
+  opacity: 0.55;
+}
+
+.voice-seats > .up {
+  opacity: 1;
+}
+
+.voice-seats > div > i {
+  position: absolute;
+  inset-inline-end: -3px;
+  bottom: -3px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--hint);
+  color: #fff;
+}
+
+.voice-seats > .on > i {
+  background: var(--ok);
+}
+
+.voice-seats:has(> :nth-child(5)) .avatar {
+  width: 26px;
+  height: 26px;
+  font-size: 12px;
+}
+
+.sheet .voice-bar {
+  margin-top: 4px;
+}
+
+.chat-bar.off {
+  border-style: dashed;
+}
+
+.chat-toggle {
+  display: grid;
+  place-items: center;
+  color: var(--hint);
+  margin-top: 14px;
+}

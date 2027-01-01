@@ -1,12 +1,11 @@
 // Home: profile header, today's Codeword, the games played last on this device, then
-// every game as a cover, filtered by category or by name. A tap on a multiplayer game opens a new room's lobby (invite
-// friends there, or play against a bot).
+// every game as a cover, filtered by category or by name. A tap on a multiplayer game asks how to play it (Setup.tsx).
 import { useEffect, useState } from 'preact/hooks';
 import { BEST_GAMES, CATEGORIES, GAMES, seatsText, SOLO_GAMES, useApp } from '../ctx';
 import { n, t } from '../i18n';
 import { call, haptic } from '../tg';
-import { errorText } from '../useRoom';
-import { Avatar, GameArt, GameCover, Icon, Spinner, toast } from '../ui';
+import { Avatar, GameArt, GameCover, Icon } from '../ui';
+import { Setup } from './Setup';
 
 const RECENT = 'recent';
 const recent = (): string[] => {
@@ -17,7 +16,7 @@ const plain = (s: string) => s.toLowerCase().replace(/[\u200c\s]+/g, ' ').replac
 export function Home() {
   const { me, go } = useApp();
   const [games, setGames] = useState<Record<string, { score: number; played: number }>>({});
-  const [busy, setBusy] = useState('');
+  const [setup, setSetup] = useState('');
   const [cat, setCat] = useState('all');
   const [query, setQuery] = useState('');
   const [last] = useState(recent);
@@ -32,21 +31,13 @@ export function Home() {
 
   const points = Object.entries(games).filter(([g]) => !BEST_GAMES.includes(g)).reduce((s, [, v]) => s + v.score, 0);
 
-  async function open(game: string) {
+  function open(game: string) {
     try { localStorage.setItem(RECENT, JSON.stringify([game, ...recent().filter((g) => g !== game)].slice(0, 8))); } catch { /* storage blocked */ }
     if (SOLO_GAMES.includes(game)) {
       go({ name: 'solo', game });
       return;
     }
-    setBusy(game);
-    try {
-      const r = await call('createRoom', { game });
-      go({ name: 'room', game, room: r.id });
-    } catch (e) {
-      toast(errorText(e), 'bad');
-    } finally {
-      setBusy('');
-    }
+    setSetup(game);
   }
 
   return (
@@ -79,7 +70,7 @@ export function Home() {
 
       {!q && cat === 'all' && last.length > 0 && (
         <div class="recent">
-          {last.map((g) => <button key={g} disabled={!!busy} onClick={() => { haptic.tap(); open(g); }}><GameArt game={g} size={54} /><span class="ellipsis">{t(`game_${g}`)}</span></button>)}
+          {last.map((g) => <button key={g} onClick={() => { haptic.tap(); open(g); }}><GameArt game={g} size={54} /><span class="ellipsis">{t(`game_${g}`)}</span></button>)}
         </div>
       )}
 
@@ -94,10 +85,9 @@ export function Home() {
           const solo = SOLO_GAMES.includes(g);
           const best = solo && games[g] && games[g].score > 0;
           return (
-            <button key={g} class={`cover${busy === g ? ' busy' : ''}`} style={{ '--i': i } as Record<string, number>} disabled={!!busy} onClick={() => { haptic.tap(); open(g); }}>
+            <button key={g} class="cover" style={{ '--i': i } as Record<string, number>} onClick={() => { haptic.tap(); open(g); }}>
               <GameCover game={g} />
               {CATEGORIES.new.includes(g) && !q && <span class="cover-new">{t('new_badge')}</span>}
-              {busy === g && <span class="cover-busy"><Spinner /></span>}
               <span class="cover-text">
                 <b class="ellipsis">{t(`game_${g}`)}</b>
                 <small class="ellipsis">{best ? (BEST_GAMES.includes(g) ? `${t('fu_best')} ${n(games[g].score)}` : t('points_short', { n: games[g].score })) : solo ? t('cat_solo') : seatsText(g, t)}</small>
@@ -106,6 +96,7 @@ export function Home() {
           );
         })}
       </div>
+      {setup && <Setup key={setup} game={setup} onClose={() => setSetup('')} />}
     </div>
   );
 }

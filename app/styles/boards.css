@@ -733,3 +733,104 @@
   margin: 6px 0;
   unicode-bidi: plaintext;
 }
+
+/* ---------- nine men's morris ---------- */
+
+.cloth-mill {
+  --tall: 56vh;
+
+  background: #c98d45;
+}
+
+.man {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid #8a7a55;
+  vertical-align: -1px;
+}
+
+.mill-goal {
+  fill: #7b5cff;
+  fill-opacity: 0.75;
+  animation: beat 1.2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes beat {
+  50% {
+    transform: scale(0.72);
+  }
+}
+
+/* ---------- walls and ways ---------- */
+
+.cloth-walls {
+  --tall: 54vh;
+
+  background: #e5c79b;
+}
+
+.walls-step {
+  animation: beat 1.2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.walls-pawn,
+.snakes-pawn {
+  transition: transform 260ms var(--ease);
+}
+
+.walls-try {
+  stroke: #fff;
+  stroke-width: 0.5;
+}
+
+.walls-acts .step.on {
+  box-shadow: 0 0 0 2px var(--brand);
+}
+
+.walls-acts .step i {
+  display: inline-block;
+  background: #a5662c;
+  border-radius: 2px;
+}
+
+.walls-acts .lying {
+  width: 24px;
+  height: 6px;
+  vertical-align: middle;
+}
+
+.walls-acts .standing {
+  width: 6px;
+  height: 24px;
+  vertical-align: middle;
+}
+
+/* ---------- snakes and ladders ---------- */
+
+.cloth-snakes {
+  --tall: 56vh;
+
+  background: #fff8ea;
+}
+
+.snakes-pawn {
+  transition-duration: 150ms;
+}
+
+.snakes-roll {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 56px;
+}
+
+.snakes-roll .hint {
+  margin: 0;
+}

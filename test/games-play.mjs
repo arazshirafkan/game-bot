@@ -1,4 +1,5 @@
 // The taps of test/games-ui.mjs: PLAY[game] makes at least one move by hand on that game's board.
+import { MILL_AT } from '../tgcloud/lib/games/boards.js';
 let count = 0;
 /* A room id the app accepts (12 letters and digits); opening its link creates the room. */
 export const createRoomFor = (game) => `${game.replace(/[^a-z0-9]/gi, '')}UiGameRoom${count++}`.padEnd(12, 'x').slice(-12);
@@ -324,6 +325,38 @@ export const PLAY = {
       await made(c, 'put', () => c.p.click(primary));
     }
   },
+  async mill(c) {
+    for (let k = 0; k < 3; k += 1) {
+      const r = await myMove(c, '.scene.live');
+      if (!r) return;
+      const a = c.mod.auto(r.state, c.seat, Math.random);
+      for (const i of [a.from, a.to, a.at].filter((x) => Number.isInteger(x))) {
+        const go = async () => { const [x, y] = MILL_AT[i]; await c.p.mouse.click(...(await spot(c, (11 + x * 13) / 100, (11 + y * 13) / 100))); };
+        if (i === a.from) await go(); else await made(c, a.type, go);
+      }
+    }
+  },
+  async walls(c) {
+    for (let k = 0; k < 3; k += 1) {
+      const r = await myMove(c, '.scene.live');
+      if (!r) return;
+      if (k === 1) {
+        await c.p.locator('.walls-acts .step').nth(1).click();
+        await c.p.mouse.click(...(await spot(c, 0.25, 0.45)));
+        await c.p.waitForSelector('.walls-try');
+        await c.shot('1b-wall');
+        await made(c, 'wall', () => c.p.click(primary));
+      } else await made(c, 'step', async () => { const b = await c.p.locator('.walls-step').first().boundingBox(); await c.p.mouse.click(b.x + b.width / 2, b.y + b.height / 2); });
+    }
+  },
+  async snakes(c) {
+    for (let k = 0; k < 3; k += 1) {
+      if (!(await myMove(c, '.snakes-roll .btn.primary'))) return;
+      await made(c, 'roll', () => c.p.click('.snakes-roll .btn.primary'));
+      await wait(700);
+      if (k === 1) await c.shot('1b-walking');
+    }
+  },
   async polys(c) {
     await myMove(c, '.pieces');
     await c.p.locator('.pieces button:not(:disabled)').nth(3).click();
@@ -344,17 +377,19 @@ export const PLAY = {
     await c.p.locator('.plot').nth(1).click();
   },
   async realm(c) {
+    /* where its number stands: the middle of a winding region can be another one */
+    const region = async (r) => { await wait(250); const b = await c.p.locator('.troops').nth(r).boundingBox(); await c.p.mouse.click(b.x + b.width / 2, b.y + b.height / 2); };
     let r = await myMove(c, '.region.can');
     const { at } = c.mod.auto(r.state, c.seat, Math.random);
     await c.p.locator('.acts .btn').last().click();
-    await made(c, 'place', () => c.p.locator(`.region[data-r="${at}"]`).click({ force: true }));
+    await made(c, 'place', () => region(at));
     r = await myMove(c, '.acts .btn');
     let a = c.mod.auto(r.state, c.seat, () => 0.1);
     if (a.type === 'attack') {
       await c.p.locator(`.troops`).first().waitFor();
-      await c.p.locator(`.region[data-r="${a.from}"]`).click({ force: true });
+      await region(a.from);
       await c.shot('1b-attack');
-      await made(c, 'attack', () => c.p.locator(`.region[data-r="${a.to}"]`).click({ force: true }));
+      await made(c, 'attack', () => region(a.to));
     }
     if (await myMove(c, '.acts .btn')) await made(c, 'end', () => c.p.click(primary));
   },

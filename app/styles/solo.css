@@ -470,3 +470,162 @@
     opacity: 0;
   }
 }
+
+/* ---------- colours in tubes ---------- */
+
+.tubes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 26px 18px;
+  min-height: 46vh;
+  align-content: center;
+  direction: ltr;
+}
+
+.tubes.many {
+  gap: 24px 12px;
+}
+
+.tube {
+  --h: clamp(26px, 4.6vh, 36px);
+
+  width: clamp(40px, 12vw, 52px);
+  padding: 0;
+  border-radius: 8px 8px 26px 26px;
+  transition: transform var(--fast) var(--ease);
+}
+
+.many .tube {
+  width: clamp(38px, 11.5vw, 48px);
+}
+
+.tube > span {
+  display: flex;
+  flex-direction: column-reverse;
+  height: calc(var(--h) * 4 + 16px);
+  padding: 0 3px 3px;
+  border: 3px solid color-mix(in srgb, var(--text) 32%, transparent);
+  border-top: 0;
+  border-radius: 4px 4px 26px 26px;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  position: relative;
+}
+
+.tube > span::before {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: -7px;
+  right: -7px;
+  height: 7px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text) 36%, var(--surface));
+}
+
+.tube > span::after {
+  content: '';
+  position: absolute;
+  top: 12px;
+  bottom: 18px;
+  left: 6px;
+  width: 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.tube i {
+  height: var(--h);
+  flex: none;
+}
+
+.tube i:first-child {
+  border-radius: 0 0 20px 20px;
+}
+
+.tube i.in {
+  animation: pour 240ms var(--ease);
+  transform-origin: bottom;
+}
+
+@keyframes pour {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+.tube.up {
+  transform: translateY(-14px);
+}
+
+.tube.up > span {
+  border-color: var(--brand);
+}
+
+.tube.full > span {
+  border-color: var(--ok);
+}
+
+.tubes.done .tube {
+  animation: pop 500ms var(--spring);
+}
+
+/* ---------- the minefield ---------- */
+
+.field {
+  --s: min(calc((min(100vw, 520px) - 32px) / var(--w)), calc(58vh / var(--h)));
+
+  display: grid;
+  grid-template-columns: repeat(var(--w), var(--s));
+  grid-auto-rows: var(--s);
+  align-self: center;
+  border-radius: 12px;
+  overflow: hidden;
+  direction: ltr;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  box-shadow: var(--shadow-2);
+}
+
+.field button {
+  padding: 0;
+  border-radius: 0;
+  font-size: calc(var(--s) * 0.56);
+  font-weight: 800;
+  line-height: 1;
+  background: #7c8bd6;
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.4), inset -2px -2px 0 rgba(0, 0, 0, 0.22);
+}
+
+.field .open {
+  background: #eef0fa;
+  box-shadow: inset 0 0 0 0.5px #c3c8e2;
+}
+
+.field .mine {
+  background: #f6c9ce;
+}
+
+.field .boom {
+  background: #ff3b57;
+}
+
+.field.done {
+  filter: saturate(1.3) brightness(1.08);
+}
+
+.field .n1 { color: #2563eb; }
+.field .n2 { color: #15803d; }
+.field .n3 { color: #dc2626; }
+.field .n4 { color: #5b21b6; }
+.field .n5 { color: #9a3412; }
+.field .n6 { color: #0e7490; }
+.field .n7 { color: #111; }
+.field .n8 { color: #555; }
+
+.solo-sweeper .segmented button {
+  white-space: nowrap;
+  padding-inline: 14px;
+}

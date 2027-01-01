@@ -11,7 +11,8 @@
 export let OWNER_ID = 5557901897;
 export const APP_SHORT_NAME = '';
 export let APP_URL = 'https://app8740157051.tgcloud.ai/';
-export function configure({ ownerId, appUrl }) {
+export function configure({ ownerId, appUrl, turn }) {
+  if (turn) VOICE_SERVERS.push(turn);
   if (ownerId) OWNER_ID = ownerId;
   if (appUrl) APP_URL = appUrl;
 }
@@ -31,10 +32,20 @@ export const WARN_INTERVAL_SEC = 3 * 3600; /* at most one "channel check failed"
 export const GRACE_SEC = 2; /* turn timers: extra seconds before a timeout counts (clock skew, latency) */
 export const MAX_TIMEOUTS = 3; /* consecutive timeouts that forfeit the game */
 export const HOKM_BOTS_AFTER_SEC = 60; /* the creator may fill empty Hokm seats with bots after this */
+export const MATCH_WAIT_SEC = 9; /* "find players": computer players take the free seats after about this long */
+export const MATCH_GONE_SEC = 15; /* … and someone who hasn't asked for this long is no longer looking */
 export const RESERVE_TTL = 180; /* an inviter's reserved seat is released if they haven't opened the room by then */
 export const ROOM_WAIT_TTL = 2 * 3600; /* a room nobody joined is deleted after this */
 export const ROOM_IDLE_TTL = 15 * 60; /* a game where nothing happened for this long is closed */
 export const ROOM_KEEP_TTL = 2 * 24 * 3600; /* finished / closed rooms are deleted after this */
+
+/*
+ * Voice: the players' devices talk to each other directly (WebRTC); the server only passes their first messages
+ * on. STUN tells a device its own address. Behind some mobile networks a direct way doesn't exist: then a TURN
+ * server of one's own is needed ({ urls, username, credential }; the own server takes it from its settings).
+ */
+export const VOICE_SERVERS = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+export const VOICE_SIGNAL_MAX = 12000; /* characters in one such message */
 
 export const CHAT_MAX = 200; /* characters in one chat message */
 export const CHAT_KEEP = 150; /* messages kept per room */
@@ -50,7 +61,7 @@ export const BROADCAST_BUDGET_MS = 6000; /* stop a batch early after this long *
 /* The games played in a room, two or more together. */
 export const ROOM_GAMES = [
   'hokm', 'haft', 'bg', 'ludo', 'chess', 'checkers', 'domino', 'sea', 'four', 'mancala', 'yacht', 'mines',
-  'reversi', 'dots', 'ttt', 'rps',
+  'reversi', 'dots', 'ttt', 'rps', 'snakes', 'mill', 'walls',
   'pasur', 'shelem', 'poker', 'hearts', 'spades', 'gin', 'bluff', 'big2', 'crib', 'truco', 'fish', 'maid',
   'durak', 'president', 'sevens', 'blackjack', 'predict', 'scat',
   'pool', 'darts', 'bowling', 'golf', 'penalty', 'hoops', 'carrom', 'archery', 'tanks', 'arena', 'cups', 'skee', 'slide',
@@ -58,19 +69,19 @@ export const ROOM_GAMES = [
   'draw', 'trivia', 'bingo', 'blanks', 'island', 'wolf', 'council',
 ];
 /* Solo games played from a seed and replayed by the server (lib/solo.js); their score is the best one, not a sum. */
-export const BEST_GAMES = ['fusion', 'tiles', 'bubble', 'burst', 'hop', 'dungeon'];
+export const BEST_GAMES = ['fusion', 'tiles', 'bubble', 'burst', 'hop', 'dungeon', 'tubes', 'sweeper'];
 /* The best known games come first wherever games are listed: this is the first page of inline results. */
 const FIRST = ['hokm', 'ttt', 'chess', 'bg', 'codeword', 'ludo', 'haft', 'pool', 'draw', 'shelem', 'poker', 'pasur', 'letters', 'four', 'wolf', 'domino', 'penalty', 'checkers', 'sea', 'bubble'];
 /* Every game, in the order they are offered (inline results, home screen, leaderboards). */
 export const GAMES = FIRST.concat(ROOM_GAMES.concat(BEST_GAMES).filter((g) => !FIRST.includes(g)));
 /* The home screen's filters (a game may be in several). */
 export const CATEGORIES = {
-  new: ['durak', 'blackjack', 'president', 'sevens', 'predict', 'scat', 'pool', 'draw', 'shelem', 'poker', 'pasur', 'letters', 'wolf', 'penalty', 'bubble', 'tanks', 'bowling', 'golf', 'gems', 'realm', 'tiles', 'dungeon'],
+  new: ['snakes', 'mill', 'walls', 'tubes', 'sweeper', 'durak', 'blackjack', 'president', 'sevens', 'predict', 'scat', 'pool', 'draw', 'shelem', 'poker', 'pasur', 'letters', 'wolf', 'penalty', 'bubble', 'tanks', 'bowling', 'golf', 'gems', 'realm', 'tiles', 'dungeon'],
   card: ['hokm', 'pasur', 'shelem', 'haft', 'poker', 'hearts', 'spades', 'gin', 'bluff', 'big2', 'crib', 'truco', 'fish', 'maid', 'durak', 'president', 'sevens', 'blackjack', 'predict', 'scat'],
-  board: ['chess', 'checkers', 'bg', 'domino', 'reversi', 'mancala', 'ludo', 'dots', 'estate', 'polys', 'go', 'letters'],
-  dice: ['bg', 'ludo', 'yacht'],
-  quick: ['four', 'mines', 'sea', 'ttt', 'rps', 'dots', 'penalty', 'cups', 'arena', 'wordhunt', 'gems', 'trivia', 'bingo'],
-  solo: ['codeword', 'fusion', 'tiles', 'bubble', 'burst', 'hop', 'dungeon'],
+  board: ['chess', 'checkers', 'bg', 'domino', 'reversi', 'mancala', 'ludo', 'dots', 'estate', 'polys', 'go', 'letters', 'snakes', 'mill', 'walls'],
+  dice: ['bg', 'ludo', 'yacht', 'snakes'],
+  quick: ['four', 'mines', 'sea', 'ttt', 'rps', 'dots', 'penalty', 'cups', 'arena', 'wordhunt', 'gems', 'trivia', 'bingo', 'snakes'],
+  solo: ['codeword', 'fusion', 'tiles', 'bubble', 'burst', 'hop', 'dungeon', 'tubes', 'sweeper'],
   sport: ['pool', 'darts', 'bowling', 'golf', 'penalty', 'hoops', 'carrom', 'archery', 'cups', 'skee', 'slide'],
   battle: ['tanks', 'arena', 'sea', 'chess', 'realm', 'gems', 'legion'],
   word: ['letters', 'wordhunt', 'codeword', 'trivia'],
@@ -78,7 +89,7 @@ export const CATEGORIES = {
 };
 /* Seats per room game ([min, max] where a game can start short of full). */
 export const GAME_SEATS = {
-  hokm: [4, 4], haft: [2, 4], bg: [2, 2], ludo: [2, 4], chess: [2, 2], checkers: [2, 2], domino: [2, 4], sea: [2, 2],
+  hokm: [2, 4], snakes: [2, 6], mill: [2, 2], walls: [2, 4], haft: [2, 4], bg: [2, 2], ludo: [2, 4], chess: [2, 2], checkers: [2, 2], domino: [2, 4], sea: [2, 2],
   four: [2, 2], mancala: [2, 2], yacht: [2, 4], mines: [2, 2], reversi: [2, 2], dots: [2, 2], ttt: [2, 2], rps: [2, 2],
   pasur: [2, 4], shelem: [4, 4], poker: [2, 6], hearts: [4, 4], spades: [4, 4], gin: [2, 2], bluff: [2, 6], big2: [2, 4],
   crib: [2, 2], truco: [2, 2], fish: [2, 4], maid: [2, 6],
@@ -96,5 +107,6 @@ export const PAYLOAD_LETTER = {
   pool: 'ep', darts: 'da', bowling: 'bo', golf: 'go', penalty: 'pe', hoops: 'hp', carrom: 'ca', archery: 'ar', tanks: 'ta', arena: 'an', cups: 'cu', skee: 'sk', slide: 'sl',
   letters: 'le', wordhunt: 'wh', estate: 'es', realm: 're', gems: 'ge', polys: 'pl', go: 'gg', legion: 'lg',
   draw: 'dw', trivia: 'tv', bingo: 'bn', blanks: 'bk', island: 'is', wolf: 'wf', council: 'cc',
+  snakes: 'sn', mill: 'ni', walls: 'wa', tubes: 'tu', sweeper: 'sw',
   tiles: 'ti', bubble: 'bu', burst: 'br', hop: 'ho', dungeon: 'du',
 };

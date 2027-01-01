@@ -1,5 +1,5 @@
 // Hokm table: you at the bottom, your partner on top, opponents left and right (play goes to the
-// right). The server's event log is replayed with timing — each card flies in from its player,
+// right); with three, the others left and right; with two, face to face, and the cards are drawn first. The server's event log is replayed with timing — each card flies in from its player,
 // a full trick is collected toward its winner, new hands are dealt in — so bot plays read like moves.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import * as hk from '../../tgcloud/lib/games/hokm.js';
@@ -7,18 +7,23 @@ import { seatName } from '../ctx';
 import { n, t } from '../i18n';
 import type { BoardProps } from '../screens/Room';
 import { haptic } from '../tg';
-import { Avatar, Icon, TimerRing, toast } from '../ui';
+import { Avatar, Button, Icon, TimerRing, toast } from '../ui';
 import { Card, RED, sortHand, SUIT } from './common';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const SPOT = ['bottom', 'right', 'top', 'left'];
+const SPOTS: Record<number, string[]> = { 2: ['bottom', 'top'], 3: ['bottom', 'right', 'left'], 4: ['bottom', 'right', 'top', 'left'] };
 
 type Shown = { trick: { seat: number; card: string }[]; collectTo: number };
 
 export default function Hokm({ room, busy, move }: BoardProps) {
   const st = room.state;
   const me = room.you >= 0 ? room.you : 0;
-  const rel = (seat: number) => (seat - me + 4) % 4;
+  const active: number[] = st.active || [0, 1, 2, 3];
+  const many = active.length;
+  const SPOT = SPOTS[many];
+  const rel = (seat: number) => (seat - me + many) % many;
+  const mySide = many === 4 ? me % 2 : me;
+  const [drop, setDrop] = useState<string[]>([]);
   const [shown, setShown] = useState<Shown>({ trick: st.trick, collectTo: -1 });
   const [selected, setSelected] = useState<string | null>(null);
   const [banner, setBanner] = useState('');
@@ -31,6 +36,7 @@ export default function Hokm({ room, busy, move }: BoardProps) {
     const events = (st.log as any[]).filter((e) => e.n > seen.current);
     seen.current = st.seq;
     setSelected(null);
+    setDrop([]);
     const finalTrick = st.trick;
     const at = (ms: number, fn: () => void) => window.setTimeout(fn, Math.max(0, freeAt.current - Date.now()) + ms);
     let d = 0;
@@ -53,12 +59,16 @@ export default function Hokm({ room, busy, move }: BoardProps) {
         d += 1100;
         at(d, () => setBanner(''));
       } else if (e.type === 'hand') {
-        const us = e.team === me % 2;
+        const us = e.team === mySide;
         at(d, () => {
-          setBanner(`${t('hokm_hand_won', { team: us ? t('hokm_us') : t('hokm_them'), p: e.points })}${e.kot ? ` · ${t('hokm_kot')}` : ''}`);
+          setBanner(`${many === 4 ? t('hokm_hand_won', { team: us ? t('hokm_us') : t('hokm_them'), p: e.points }) : t('hokm_hand_by', { name: nameOf(e.team), p: e.points })}${e.kot ? ` · ${t('hokm_kot')}` : ''}`);
           if (us) haptic.success(); else haptic.warning();
         });
         d += 1500;
+        at(d, () => setBanner(''));
+      } else if (e.type === 'split') {
+        at(d, () => setBanner(t('hokm_split')));
+        d += 1800;
         at(d, () => setBanner(''));
       } else if (e.type === 'deal') {
         at(d, () => setDealKey((k) => k + 1));
@@ -78,9 +88,18 @@ export default function Hokm({ room, busy, move }: BoardProps) {
   const hand: string[] = sortHand(st.hands[me] || []);
   const mineTurn = room.you >= 0 && room.status === 'playing' && st.turn === room.you;
   const legal = mineTurn && st.phase === 'play' ? hk.legalCards(st.hands[me], st.trick) : [];
-  const myTeam = me % 2;
+  const others = Array.from({ length: many - 1 }, (_, i) => (me + i + 1) % many);
+  const sides = many === 4 ? [1 - mySide] : others;
+  const dropping = mineTurn && st.phase === 'drop';
+  const dropN = st.hakem === me ? 3 : 2;
+  const waiting = ({ trump: 'hokm_waiting_trump', drop: 'hokm_dropping', draw: 'hokm_drawing' } as Record<string, string>)[st.phase];
 
   async function tap(card: string) {
+    if (dropping && !busy) {
+      haptic.select();
+      setDrop((d) => (d.includes(card) ? d.filter((c) => c !== card) : d.concat([card]).slice(-dropN)));
+      return;
+    }
     if (!mineTurn || st.phase !== 'play' || busy || animating) {
       haptic.warning();
       return;
@@ -115,36 +134,51 @@ export default function Hokm({ room, busy, move }: BoardProps) {
     );
   };
 
+  const Score = ({ side, label }: { side: number; label: string }) => (
+    <div class={`team-score ${side === mySide ? 'us' : 'them'}`}><span class="ellipsis">{label}</span><b>{n(st.score[side])}</b><em>{Array.from({ length: 7 }, (_, i) => <i key={i} class={i < st.tricks[side] ? 'on' : ''} />)}</em></div>
+  );
   return (
     <div class="hokm">
-      <div class="hokm-score">
-        <div class={`team-score us`}><span>{t('hokm_us')}</span><b>{n(st.score[myTeam])}</b><em>{Array.from({ length: 7 }, (_, i) => <i key={i} class={i < st.tricks[myTeam] ? 'on' : ''} />)}</em></div>
+      <div class={`hokm-score of-${many}`}>
+        <Score side={mySide} label={many === 4 ? t('hokm_us') : t('lobby_you')} />
         <div class="trump-badge">
           <span class="hint">{t('hokm_trump')}</span>
           <b class={st.trump && RED(st.trump) ? 'red' : ''}>{st.trump ? SUIT[st.trump] : '?'}</b>
         </div>
-        <div class={`team-score them`}><span>{t('hokm_them')}</span><b>{n(st.score[1 - myTeam])}</b><em>{Array.from({ length: 7 }, (_, i) => <i key={i} class={i < st.tricks[1 - myTeam] ? 'on' : ''} />)}</em></div>
+        {sides.map((x) => <Score key={x} side={x} label={many === 4 ? t('hokm_them') : seatName(room.seats[x], t, n)} />)}
       </div>
 
       <div class="table">
-        {[1, 2, 3].map((r) => <Opp key={r} seat={(me + r) % 4} />)}
+        {others.map((x) => <Opp key={x} seat={x} />)}
         <div class={`trick${shown.collectTo >= 0 ? ` collect-${SPOT[rel(shown.collectTo)]}` : ''}`}>
           {shown.trick.map((p) => <Card key={p.card} card={p.card} cls={`played from-${SPOT[rel(p.seat)]}`} />)}
         </div>
         {banner && <div class="table-banner" key={banner}>{banner}</div>}
-        {st.phase === 'trump' && st.turn !== room.you && room.status === 'playing' && !banner && (
-          <div class="table-banner soft">{t('hokm_waiting_trump', { name: seatName(room.seats[st.turn], t, n) })}</div>
+        {waiting && st.turn !== room.you && room.status === 'playing' && !banner && (
+          <div class="table-banner soft">{t(waiting, { name: seatName(room.seats[st.turn], t, n) })}</div>
         )}
+        {st.phase === 'draw' && (mineTurn && st.offer ? (
+          <div class="hokm-offer">
+            <Card key={st.offer} card={st.offer} />
+            <p>{t('hokm_draw_hint')}</p>
+            <div class="row">
+              <Button small disabled={busy} onClick={() => move({ type: 'draw', keep: true })}>{t('hokm_keep')}</Button>
+              <Button small kind="secondary" disabled={busy} onClick={() => move({ type: 'draw', keep: false })}>{t('hokm_leave')}</Button>
+            </div>
+            <small>{t('hokm_stock', { n: st.stock })}</small>
+          </div>
+        ) : <div class="hokm-offer idle"><div class="pcard pback" /><small>{t('hokm_stock', { n: st.stock })}</small></div>)}
+        {dropping && !animating && <div class="hokm-offer"><p>{t('hokm_drop', { n: dropN })}</p><Button small disabled={busy || drop.length !== dropN} onClick={() => move({ type: 'drop', cards: drop })}>{t('hokm_drop_do')}</Button></div>}
         {mineTurn && st.phase === 'play' && !animating && <div class="your-turn">{t('turn_you')}</div>}
       </div>
 
       {room.you >= 0 && (
-        <div class={`hand${mineTurn && st.phase === 'play' ? ' live' : ''}`} key={dealKey} style={{ '--n': hand.length } as Record<string, number>}>
+        <div class={`hand${mineTurn && ['play', 'drop'].includes(st.phase) ? ' live' : ''}`} key={dealKey} style={{ '--n': hand.length } as Record<string, number>}>
           {hand.map((c, i) => (
             <Card
               key={c}
               card={c}
-              cls={`${selected === c ? 'sel' : ''}${legal.length && !legal.includes(c) ? ' dim' : ''}`}
+              cls={`${selected === c || drop.includes(c) ? 'sel' : ''}${legal.length && !legal.includes(c) ? ' dim' : ''}`}
               style={{ '--i': i }}
               onClick={() => tap(c)}
             />

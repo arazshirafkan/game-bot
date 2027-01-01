@@ -18,6 +18,7 @@ export type Ctx = {
   account: Account | null;
   signOut: () => Promise<void>;
   go: (r: Route) => void;
+  swap: (r: Route) => void; /* in place of the screen that is open */
   back: () => void;
   setTab: (t: Tab) => void;
   setLanguage: (lang: string) => Promise<void>;
@@ -32,7 +33,7 @@ export const SOLO_GAMES: string[] = CONFIG_GAMES.filter((g: string) => !CONFIG_R
 /* Solo games where the best score counts, not the sum. */
 export const BEST_GAMES: string[] = CONFIG_BEST_GAMES;
 /* Games that can end in a draw (their stats show a "draws" column). */
-export const DRAW_GAMES = ['ttt', 'reversi', 'chess', 'checkers', 'four', 'mancala', 'yacht', 'poker', 'fish', 'archery', 'bowling', 'golf', 'hoops', 'skee', 'slide', 'penalty', 'letters', 'wordhunt', 'estate', 'realm', 'gems', 'polys', 'legion', 'bingo', 'trivia', 'island', 'draw'];
+export const DRAW_GAMES = ['ttt', 'reversi', 'chess', 'checkers', 'four', 'mancala', 'yacht', 'poker', 'fish', 'archery', 'bowling', 'golf', 'hoops', 'skee', 'slide', 'penalty', 'letters', 'wordhunt', 'estate', 'realm', 'gems', 'polys', 'legion', 'bingo', 'trivia', 'island', 'draw', 'mill'];
 export const CATEGORIES: Record<string, string[]> = CONFIG_CATEGORIES;
 
 /* "2 players" / "2–4 players" for a room game. */

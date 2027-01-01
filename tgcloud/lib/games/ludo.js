@@ -1,4 +1,6 @@
 /*
+ * Two race games. Snakes and ladders is at the end.
+ *
  * Ludo (mench) for 2 to 4 seats. The die is rolled with the `rng` the server passes. Pure.
  *
  * Each player has four pieces in a base. A 6 brings a piece onto the player's start cell; pieces
@@ -17,6 +19,7 @@
  * move / over), die (the last roll), sixes (in a row this turn), winner, log / seq.
  * actions: { type: 'roll' }   { type: 'move', piece: 0-3 }
  */
+import { anySeat, nextSeat as following, perSeat, rules, seatsOf } from './cards.js';
 import { clone, logEvent, randInt } from './util.js';
 
 export const SEATS = 4;
@@ -159,3 +162,51 @@ export function rematch(state, rng = Math.random) {
 export function view(state) {
   return state;
 }
+
+/* ---------- snakes and ladders ---------- */
+
+/*
+ * Two to six, a hundred squares. Roll and go; the foot of a ladder takes you up, the head of a snake down. A six
+ * rolls again (three in a row at most), the hundredth square needs the exact number. The first one there wins.
+ */
+export const LADDERS = { 3: 22, 8: 30, 19: 41, 28: 55, 36: 57, 50: 72, 62: 80, 70: 91 };
+export const SNAKES = { 26: 7, 39: 18, 48: 12, 59: 34, 73: 46, 87: 52, 94: 68, 98: 60 };
+
+export const snakes = rules({
+  SEATS: 6,
+  MIN_SEATS: 2,
+  BOT_FILL: 4,
+  TURN_SEC: 25,
+  create(opts, rng = Math.random) {
+    const active = seatsOf(opts, 6, 2);
+    const s = { active, pos: perSeat(6, active, () => 0), turn: anySeat(active, rng), die: 0, sixes: 0, w: null, log: [], seq: 0 };
+    logEvent(s, { type: 'start', seat: s.turn });
+    return s;
+  },
+  act(state, seat, a, rng = Math.random) {
+    if (state.w) return { error: 'GAME_OVER' };
+    if (seat !== state.turn) return { error: 'NOT_YOUR_TURN' };
+    if (a?.type !== 'roll') return { error: 'BAD_ACTION' };
+    const s = clone(state);
+    s.die = 1 + randInt(6, rng);
+    s.sixes = s.die === 6 ? s.sixes + 1 : 0;
+    const from = s.pos[seat];
+    const to = from + s.die;
+    if (to > 100) logEvent(s, { type: 'roll', seat, die: s.die, from, to: from, end: from });
+    else {
+      const end = LADDERS[to] || SNAKES[to] || to;
+      s.pos[seat] = end;
+      logEvent(s, { type: 'roll', seat, die: s.die, from, to, end });
+    }
+    if (s.pos[seat] === 100) {
+      s.w = [seat];
+      s.turn = -1;
+    } else if (s.die !== 6 || s.sixes >= 3) {
+      s.turn = following(s.active, seat);
+      s.sixes = 0;
+    }
+    return { state: s };
+  },
+  auto: () => ({ type: 'roll' }),
+  view: (s) => s,
+});

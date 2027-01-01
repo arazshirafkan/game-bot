@@ -1,7 +1,8 @@
 // Simple players of the solo games in tgcloud/lib/games/solitaire.js, for the unit and the browser tests.
-import { B, cluster, covered, flight, H, hopTick, ledgeX, SOLO } from '../tgcloud/lib/games/solitaire.js';
+import { B, cluster, covered, flight, H, hopTick, ledgeX, minesAround, SOLO, sortPlan } from '../tgcloud/lib/games/solitaire.js';
 
 const best = (list, worth) => list.reduce((b, x) => { const w = worth(x); return !b || w > b.w ? { x, w } : b; }, null).x;
+const plans = new WeakMap();
 /* choose[game](g, rng) → a move that is allowed */
 export const choose = {
   tiles(g, rng) {
@@ -33,6 +34,28 @@ export const choose = {
     if (hurt >= g.hp) return -999;
     return { gold: c.v + 3, chest: 8, potion: g.hp < g.max - c.v ? 9 : 1, sword: c.v > g.sword ? 6 : 1, foe: c.v - hurt * 3 }[c.k];
   }),
+  /* sorts five levels, then stops */
+  tubes(g) {
+    if (g.level > 5) return -3;
+    /* one plan a level: a new one for every pour would go round in circles */
+    let plan = plans.get(g);
+    if (!plan || plan.level !== g.level || !plan.list.length) plans.set(g, plan = { level: g.level, list: sortPlan(g.tubes) || [] });
+    const next = plan.list.shift();
+    return next ? next[0] * 20 + next[1] : -3;
+  },
+  /* knows where the mines are; after the third field it steps on one */
+  sweeper(g, rng) {
+    const all = g.open.map((_, i) => i);
+    const near = (i) => all.filter((c) => c !== i && Math.abs((c % g.w) - (i % g.w)) < 2 && Math.abs(Math.floor(c / g.w) - Math.floor(i / g.w)) < 2);
+    const pick = (list) => list[Math.floor(rng() * list.length)];
+    if (!g.mine) return pick(all.filter((i) => !g.flag[i]));
+    if (g.level > 3) return g.mine.indexOf(1);
+    const chord = all.find((i) => g.open[i] && minesAround(g, i) && near(i).every((c) => g.open[c] || !!g.flag[c] === !!g.mine[c]) && near(i).some((c) => !g.open[c] && !g.flag[c]));
+    if (chord !== undefined) return 2000 + chord;
+    const flag = all.filter((i) => g.mine[i] && !g.flag[i] && near(i).some((c) => g.open[c]));
+    if (flag.length && rng() < 0.6) return 1000 + pick(flag);
+    return pick(all.filter((i) => !g.mine[i] && !g.open[i]));
+  },
 };
 
 /* Plays a game to its end (or for `most` moves; hop: ticks): { g, moves }. */

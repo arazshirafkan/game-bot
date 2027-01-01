@@ -1,5 +1,8 @@
 // The word, board and strategy games: the rules that are easy to get wrong. (That every game can be played
 // through by its bots, with every number of players, is in games4.test.mjs.)
+import * as boards2 from '../../tgcloud/lib/games/boards.js';
+import { MILL_AT, wallFits, wallSteps } from '../../tgcloud/lib/games/boards.js';
+import { LADDERS, snakes, SNAKES } from '../../tgcloud/lib/games/ludo.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as boards from '../../tgcloud/lib/games/boards.js';
@@ -378,4 +381,109 @@ test('dungeon: the sword first, then the wizard; the card behind follows', () =>
   g.cards[2] = { k: 'foe', v: 20, f: 4, id: 60 };
   play(g, 2);
   assert.deepEqual([g.hp, g.over], [0, true]);
+});
+
+test('tubes: only onto the same colour or into an empty tube; undo and the extra tube run out; every level can be solved', () => {
+  const { play, start } = solo.SOLO.tubes;
+  const g = start(3);
+  g.tubes = [[0, 1], [1, 1, 1], [2, 0], [], [2, 2, 2, 0], [0, 0]];
+  assert.equal(play(g, 0 * 20 + 2), null, 'another colour');
+  assert.equal(play(g, 3 * 20 + 1), null, 'nothing to pour');
+  const e = play(g, 0 * 20 + 1);
+  assert.deepEqual([e.n, e.full, g.tubes[0], g.tubes[1]], [1, true, [0], [1, 1, 1, 1]]);
+  play(g, -1);
+  assert.deepEqual([g.tubes[0], g.back], [[0, 1], 4]);
+  assert.equal(play(g, -2).type, 'more');
+  assert.equal(g.tubes.length, 7);
+  assert.equal(play(g, -2), null);
+  play(g, 0 * 20 + 1);
+  play(g, 2 * 20 + 5);
+  play(g, 4 * 20 + 0);
+  play(g, 0 * 20 + 5);
+  const last = play(g, 2 * 20 + 4);
+  assert.equal(last.level, false, 'five of one colour never fit: three in one tube, two in another');
+  for (let seed = 1; seed < 12; seed += 1) assert.ok(solo.sortPlan(start(seed).tubes), 'can be solved');
+});
+
+test('minesweeper: the first square is safe, an empty one opens its surroundings, flags hold, a mine ends it', () => {
+  const { play, start } = solo.SOLO.sweeper;
+  for (let seed = 1; seed < 30; seed += 1) {
+    const g = start(seed);
+    const e = play(g, 35);
+    assert.ok(!g.over && e.cells.length >= 9, 'the first one has no mine around it');
+    assert.equal(g.mine.filter(Boolean).length, 10);
+    assert.equal(g.score, e.cells.length);
+    const mine = g.mine.indexOf(1);
+    assert.equal(play(g, 35), null, 'open already');
+    play(g, 1000 + mine);
+    assert.equal(play(g, mine), null, 'a flag protects it');
+    play(g, 1000 + mine);
+    assert.equal(play(g, mine).boom, true);
+    assert.equal(g.over, true);
+  }
+});
+
+/* ---------- men, walls, snakes ---------- */
+
+test('morris: three in a line take a man that is not in a line itself; two men left lose', () => {
+  const { mill } = boards2;
+  let s = mill.create({}, seeded(1));
+  const t = (x, y) => MILL_AT.findIndex(([a, b]) => a === x && b === y);
+  const set = (own, other, over = {}) => { const board = Array(24).fill(-1); own.forEach((i) => { board[i] = 0; }); other.forEach((i) => { board[i] = 1; }); return { ...s, board, hand: [0, 0], turn: 0, take: false, ...over }; };
+  const top = [t(0, 0), t(3, 0), t(6, 0)];
+  const line = [t(0, 6), t(3, 6), t(6, 6)];
+  s = set(top.slice(0, 2), line.concat([t(3, 5)]), { hand: [1, 0], lost: [0, 0] });
+  const r = mill.act(s, 0, { type: 'go', to: top[2] });
+  assert.equal(r.error, undefined);
+  assert.equal(r.state.take, true);
+  assert.equal(mill.turn(r.state), 0, 'the same player takes');
+  assert.equal(mill.act(r.state, 0, { type: 'go', to: t(1, 1) }).error, 'TAKE_ONE');
+  assert.equal(mill.act(r.state, 0, { type: 'take', at: line[0] }).error, 'IN_A_MILL');
+  const u = mill.act(r.state, 0, { type: 'take', at: t(3, 5) }).state;
+  assert.equal(u.board[t(3, 5)], -1);
+  const slow = set(top.concat([t(1, 1)]), line.concat([t(3, 5)]));
+  assert.equal(mill.act(slow, 0, { type: 'go', from: top[0], to: t(4, 4) }).error, 'ILLEGAL_MOVE', 'four men walk along the lines');
+  const fly = set([top[0], top[1], t(4, 4)], line.concat([t(3, 5)]));
+  const end = mill.act({ ...fly, board: fly.board.map((c, i) => (i === line[0] ? -1 : c)) }, 0, { type: 'go', from: t(4, 4), to: top[2] }).state;
+  assert.equal(end.take, true, 'three men jump');
+  assert.deepEqual(mill.outcome(mill.act(end, 0, { type: 'take', at: t(3, 5) }).state).winners, [0]);
+});
+
+test('walls and ways: a wall stops a step, cannot cross another, and never closes the last way', () => {
+  const { walls } = boards2;
+  let s = walls.create({ size: 2, seats: [0, 1] }, seeded(1));
+  while (walls.turn(s) !== 0) s = walls.act(s, walls.turn(s), { type: 'step', to: wallSteps(s, walls.turn(s))[0] }).state;
+  const from = s.pos[0];
+  const before = wallSteps(s, 0);
+  assert.equal(before.length, 3);
+  const ahead = before.find((c) => Math.abs(c - from) === 9);
+  const row = Math.floor(Math.min(from, ahead) / 9);
+  const at = row * 8 + Math.min(7, from % 9);
+  const w = walls.act(s, 0, { type: 'wall', dir: 'h', at });
+  assert.equal(w.error, undefined);
+  assert.equal(w.state.left[0], s.left[0] - 1);
+  assert.ok(!wallSteps(w.state, 0).includes(ahead));
+  for (const [dir, i] of [['h', at], ['v', at]]) assert.equal(walls.act(w.state, 1, { type: 'wall', dir, at: i }).error, 'WALL_TAKEN');
+  /* a cell around the pawn: player 1 in the far corner (home is the other edge) */
+  const shut = { ...s, pos: [80, 0, ...s.pos.slice(2)], h: [0], v: [] };
+  assert.equal(wallFits(shut, 'v', 2), '', 'the third square is still open below');
+  assert.equal(wallFits(shut, 'v', 1), 'WALL_CLOSES');
+  assert.equal(wallFits({ ...shut, h: [0], v: [9] }, 'v', 1), 'WALL_TAKEN');
+  const box = { ...s, pos: [80, 4, ...s.pos.slice(2)], h: [3], v: [2] };
+  assert.equal(wallFits(box, 'v', 4), 'WALL_CLOSES');
+});
+
+test('snakes and ladders: up, down, six again, and the exact number at the end', () => {
+  const g = snakes.create({ seats: [0, 1] }, seeded(1));
+  const roll = (state, die) => snakes.act(state, snakes.turn(state), { type: 'roll' }, () => (die - 0.5) / 6).state;
+  const from = Number(Object.keys(LADDERS)[0]);
+  const at = (pos) => ({ ...g, turn: 0, pos: g.pos.map((p, i) => (i === 0 ? pos : p)) });
+  const die = Math.min(5, from);
+  assert.equal(roll(at(from - die), die).pos[0], LADDERS[from]);
+  const head = Number(Object.keys(SNAKES)[0]);
+  assert.equal(roll(at(head - 2), 2).pos[0], SNAKES[head]);
+  const six = roll(at(0), 6);
+  assert.equal(snakes.turn(six), 0, 'a six rolls again');
+  assert.equal(roll(at(97), 5).pos[0], 97, 'too far: stays');
+  assert.deepEqual(snakes.outcome(roll(at(97), 3)).winners, [0]);
 });

@@ -21,6 +21,12 @@ const by = {
   tiles: (p, m) => (m < 0 ? p.locator('.acts .btn').nth(m === -1 ? 0 : 1).click() : p.click(`.pile [data-i="${m}"]`, { position: { x: 5, y: 5 } })),
   burst: (p, m) => p.click(`.blocks [data-i="${m}"]`),
   dungeon: (p, m) => p.click(`.dungeon [data-i="${m}"]`),
+  async tubes(p, m) {
+    if (m < 0) { await p.locator('.acts .btn').nth(-1 - m).click(); return; }
+    await p.click(`.tube[data-i="${Math.floor(m / 20)}"]`);
+    await p.click(`.tube[data-i="${m % 20}"]`);
+  },
+  sweeper: (p, m) => p.click(`.field [data-i="${m % 1000}"]`, { delay: m >= 1000 && m < 2000 ? 500 : 0 }),
   async bubble(p, m) {
     const b = await p.locator('.bubbles').boundingBox();
     const u = b.width / 20;
@@ -56,6 +62,7 @@ async function one(game, i) {
       for (const m of moves) SOLO[game].play(g, m);
       if (g.over) break;
       const m = choose[game](g, Math.random);
+      const { level } = g;
       SOLO[game].play(g, m);
       await by[game](p, m);
       if (k === 4) { await wait(120); await shot('1c-move'); }
@@ -63,7 +70,7 @@ async function one(game, i) {
       const now = (await saved(p, game)).moves;
       assert.equal(now.length, moves.length + 1, `${game}: the tap was a move (${m})`);
       if (game !== 'bubble') assert.equal(now[now.length - 1], m);
-      await wait(game === 'bubble' ? 1300 : 420);
+      await wait(game === 'bubble' || level !== g.level ? 1300 : 420);
     }
     const { seed, moves } = await saved(p, game);
     assert.equal(await score(p), String(replay(game, seed, moves).score), 'the score on the screen');

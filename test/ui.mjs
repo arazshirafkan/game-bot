@@ -308,6 +308,138 @@ await scenario('hokm: a human and a friend with two bots; trump picked and cards
   await b.context().close();
 });
 
+await scenario('before a game: players, voice and chat are chosen; looking for players; a computer player with a name comes', async () => {
+  const a = await open(users.sam);
+  await a.waitForSelector('.cover');
+  await a.click('.cover:has-text("Ludo")');
+  await a.waitForSelector('.setup');
+  assert.deepEqual(await a.locator('.setup [data-c="size"] button').allTextContents(), ['2', '3', '4']);
+  await a.click('.setup [data-c="size"] button:nth-child(1)');
+  await a.click('.setup [data-c="voice"] button:nth-child(2)');
+  await onTop(a, '.overlay .sheet');
+  await shot(a, '70-setup');
+  await a.click('.setup [data-c="voice"] button:nth-child(1)');
+  await a.click('.setup [data-c="chat"] button:nth-child(1)');
+  await a.click('.setup .btn.primary');
+  await a.waitForSelector('.searching');
+  await wait(400);
+  await shot(a, '71-searching');
+  assert.equal(await a.locator('.searching .seat').count(), 2);
+  const b = await open(users.ali, { scheme: 'dark' });
+  await b.waitForSelector('.cover');
+  await b.click('.cover:has-text("منچ")');
+  await onTop(b, '.overlay .sheet');
+  await shot(b, '72-setup-fa');
+  await b.click('.setup [data-c="size"] button:nth-child(2)');
+  await b.click('.setup .btn.primary');
+  await b.waitForSelector('.searching');
+  await wait(400);
+  await shot(b, '73-searching-fa');
+  for (let i = 0; i < 20 && !(await a.locator('.room-ludo').count()); i += 1) { clock.offset += 1; await wait(600); }
+  await a.waitForSelector('.room-ludo');
+  await wait(800);
+  await shot(a, '74-found');
+  const rooms = rawDatabase().prepare("SELECT seats, opts FROM rooms WHERE game = 'ludo' AND opts LIKE '%match%'").all();
+  assert.equal(rooms.length, 2, 'two and three players do not meet');
+  const guest = JSON.parse(rooms.find((r) => JSON.parse(r.opts).size === 2).seats).find((s) => s && s.guest);
+  assert.ok(await a.locator(`text=${guest.name}`).first().isVisible());
+  /* the chat was chosen closed: open and close it during the game */
+  await a.waitForSelector('.chat-bar.off');
+  await a.click('.chat-bar.off');
+  await a.waitForSelector('.chat-toggle');
+  await a.click('.chat-toggle');
+  await a.waitForSelector('.chat-bar.off');
+  assert.equal(await a.locator('.mic').count(), 0, 'no microphone without voice');
+  await a.context().close();
+  await b.context().close();
+});
+
+await scenario('voice: two devices are connected and hear each other\'s microphone only when it is on', async () => {
+  const id = 'VoiceRoom001';
+  const a = await open(users.sam, { start: `t_${id}`, mic: true });
+  await a.waitForSelector('.lobby');
+  await a.click('.lobby [data-c="voice"] button:nth-child(2)');
+  await a.waitForFunction(() => document.querySelector('.lobby [data-c="voice"] button:nth-child(2)').classList.contains('on'));
+  await shot(a, '75-lobby-voice');
+  const b = await open(users.nina, { start: `t_${id}`, mic: true });
+  await b.waitForSelector('.voice-bar .mic');
+  await a.waitForSelector('.voice-bar .mic');
+  await Promise.all([a, b].map((p) => p.waitForSelector('.voice-seats .up', { timeout: 25000 })));
+  assert.equal(await a.locator('.mic.on').count(), 0, 'the microphone is off at first');
+  const heard = (p) => p.evaluate(async () => { let n = 0; for (const pc of window.__pcs) (await pc.getStats()).forEach((s) => { if (s.type === 'inbound-rtp') n = Math.max(n, s.totalAudioEnergy || 0); }); return n; });
+  await a.click('.mic');
+  await a.waitForSelector('.mic.on');
+  await b.waitForSelector('.voice-seats .on', { timeout: 8000 });
+  let energy = 0;
+  for (let i = 0; i < 30 && !(energy > 0); i += 1) { await wait(300); energy = await heard(b); }
+  assert.ok(energy > 0, 'sound arrives');
+  await shot(b, '76-voice-hearing');
+  await a.click('.mic');
+  await b.waitForFunction(() => !document.querySelector('.voice-seats .on'));
+  await wait(600);
+  const still = await heard(b);
+  await wait(1500);
+  assert.ok((await heard(b)) - still < 1e-4, 'silence after the microphone is closed');
+  /* who comes back is connected again */
+  await b.reload();
+  await b.waitForSelector('.voice-seats .up', { timeout: 25000 });
+  await a.context().close();
+  await b.context().close();
+});
+
+await scenario('hokm for two: dropping, drawing and playing through the UI; for three: three scores', async () => {
+  const id = 'HokmForTwo01';
+  const a = await open(users.ali, { start: `h_${id}`, scheme: 'dark' });
+  await a.waitForSelector('.lobby');
+  await a.click('.lobby [data-c="size"] button:nth-child(1)');
+  await a.waitForFunction(() => document.querySelectorAll('.lobby .seat').length === 2);
+  await shot(a, '77-hokm-two-lobby');
+  await a.click('.lobby .btn.secondary');
+  await a.waitForSelector('.table');
+  const st = () => JSON.parse(rawDatabase().prepare('SELECT state FROM rooms WHERE id = ?').get(id).state);
+  const seen = new Set();
+  for (let i = 0; i < 90 && !(seen.has('play') && st().hands[0].length < 12); i += 1) {
+    const s = st();
+    if (s.turn !== 0) { await wait(250); continue; }
+    if (s.phase === 'trump') {
+      await a.waitForSelector('.trump-pick');
+      await a.locator('.suit-btn').nth(1).click();
+    } else if (s.phase === 'drop') {
+      const n = s.hakem === 0 ? 3 : 2;
+      await a.waitForSelector('.hand.live');
+      await wait(900);
+      for (let k = 0; k < n; k += 1) await a.locator('.hand .pcard').nth(k).click({ position: { x: 8, y: 50 } });
+      await wait(300);
+      await shot(a, '78-hokm-drop');
+      await a.click('.hokm-offer .btn.primary:not([disabled])');
+    } else if (s.phase === 'draw') {
+      await a.waitForSelector('.hokm-offer .btn.primary:not([disabled])');
+      if (!seen.has('draw')) { await wait(500); await shot(a, '79-hokm-draw'); }
+      await a.locator('.hokm-offer .btn').nth(i % 2).click();
+    } else {
+      await a.waitForSelector('.your-turn');
+      const legal = a.locator('.hand .pcard:not(.dim)').first();
+      await legal.click({ position: { x: 8, y: 50 } });
+      await wait(300);
+      if (st().turn === 0 && st().trick.length === s.trick.length) await legal.click({ position: { x: 8, y: 40 } });
+      if (!seen.has('play')) { await wait(500); await shot(a, '80-hokm-two'); }
+    }
+    seen.add(s.phase);
+    await wait(500);
+  }
+  assert.ok(seen.has('drop') && seen.has('draw') && seen.has('play'), [...seen].join());
+  await a.context().close();
+  const three = await E.createRoom({ game: 'hokm', size: 3 }, { initData: { user: users.sam, auth_date: 1700000000 } });
+  const c = await open(users.sam, { start: `h_${three.id}` });
+  await c.waitForSelector('.lobby');
+  await c.click('.lobby .btn.secondary');
+  await c.waitForSelector('.hokm-score.of-3');
+  await wait(3500);
+  assert.equal(await c.locator('.team-score').count(), 3);
+  await shot(c, '81-hokm-three');
+  await c.context().close();
+});
+
 await scenario('codeword: typing a guess on the on-screen keyboard; Persian keyboard is right-to-left', async () => {
   const p = await open(users.sam, { start: 'c' });
   await p.waitForSelector('.kb');
@@ -589,6 +721,11 @@ await scenario('reversi, dots and boxes, rock-paper-scissors against a bot throu
 });
 
 await scenario('ranks, profile and settings (switching to Persian turns the app right-to-left)', async () => {
+  /* a game that counts, whatever else this part of the tests has played */
+  const as = (user) => ({ initData: { user, auth_date: 1700000000 } });
+  const r = await E.createRoom({ game: 'ttt' }, as(users.sam));
+  await E.joinRoom({ room: r.id, game: 'ttt' }, as(users.nina));
+  await E.roomAction({ room: r.id, action: 'leave' }, as(users.nina));
   const p = await open(users.sam);
   await p.waitForSelector('.tabbar');
   await p.click('.tabbar button:nth-child(2)');

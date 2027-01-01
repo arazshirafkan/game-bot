@@ -10,6 +10,9 @@ import { toast } from './ui';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type RoomView = any;
 export type Message = { id: number; me: boolean; name: string; seat: number; text: string; phrase: number; at: number };
+/* Voice (voice.ts): the servers that help to connect, and what another device said. */
+export type Talk = { sig: number; ice: RTCIceServer[] };
+export type Signal = { id: number; from: number; body: string };
 export type ChatState = {
   list: Message[];
   unread: number;
@@ -49,11 +52,13 @@ function interval(room: RoomView, idleMs: number, chatting: boolean) {
   return ms;
 }
 
-export function useRoom(game: string, roomId: string) {
+export function useRoom(game: string, roomId: string, onMoved: (room: string) => void) {
   const [room, setRoom] = useState<RoomView>(null);
   const [fatal, setFatal] = useState('');
   const [busy, setBusy] = useState(false);
-  const ref = useRef({ room: null as RoomView, timer: 0, active: true, failures: 0, changedAt: Date.now(), alive: true, busy: false, chat: 0, chatting: false });
+  const ref = useRef({ room: null as RoomView, timer: 0, active: true, failures: 0, changedAt: Date.now(), alive: true, busy: false, chat: 0, chatting: false, sig: undefined as number | undefined, talkAt: 0 });
+  const [talk, setTalk] = useState<Talk | null>(null);
+  const hear = useRef<((s: Signal) => void) | null>(null);
   const [messages, setMessages] = useState<{ list: Message[]; unread: number; ready: boolean }>({ list: [], unread: 0, ready: false });
 
   const addMessages = useCallback((fresh: Message[] | undefined) => {
@@ -80,7 +85,9 @@ export function useRoom(game: string, roomId: string) {
     const s = ref.current;
     window.clearTimeout(s.timer);
     if (!s.alive) return;
-    const wait = ms ?? interval(s.room, Date.now() - s.changedAt, s.chatting) * Math.min(8, 2 ** s.failures);
+    /* while the voices find each other */
+    const quick = s.talkAt && Date.now() - s.talkAt < 20000 ? 900 : Infinity;
+    const wait = ms ?? Math.min(quick,  interval(s.room, Date.now() - s.changedAt, s.chatting) * Math.min(8, 2 ** s.failures));
     s.timer = window.setTimeout(poll, wait);
   }, []);
 
@@ -92,10 +99,24 @@ export function useRoom(game: string, roomId: string) {
       return;
     }
     try {
-      const v = await call('getState', { room: roomId, since: s.room ? s.room.ver : -1, chat: s.chat });
+      const v = await call('getState', { room: roomId, since: s.room ? s.room.ver : -1, chat: s.chat, sig: s.sig });
       s.failures = 0;
+      if (!s.alive) return;
+      if (v.moved) { onMoved(v.moved); return; }
       apply(v);
       addMessages(v.chat);
+      if (v.talk && s.room && s.room.status !== 'waiting') {
+        s.sig = v.talk.sig;
+        s.talkAt = Date.now();
+        setTalk(v.talk);
+      }
+      for (const x of (v.signals || []) as Signal[]) {
+        s.sig = Math.max(s.sig || 0, x.id);
+        s.talkAt = Date.now();
+        hear.current?.(x);
+      }
+      /* back after a while, still looking for players: the seat may have been given up */
+      if (s.room?.status === 'waiting' && s.room.opts.match && s.room.you < 0) apply(await call('joinRoom', { room: roomId, game }));
     } catch (e) {
       if (e instanceof ApiError && (e.code === 'NO_ROOM' || e.code === 'BAD_ROOM')) {
         setFatal(errorText(e));
@@ -176,6 +197,7 @@ export function useRoom(game: string, roomId: string) {
       return false;
     }
   }, [roomId]);
+  const signal = useCallback((to: number, body: string) => { call('chat', { room: roomId, signal: { to, body } }).catch(() => { /* the other side says hi again */ }); }, [roomId]);
   const read = useCallback(() => setMessages((c) => (c.unread ? { ...c, unread: 0 } : c)), []);
   const setOpen = useCallback((open: boolean) => {
     ref.current.chatting = open;
@@ -183,5 +205,5 @@ export function useRoom(game: string, roomId: string) {
   }, []);
   const chat: ChatState = { ...messages, send, read, setOpen };
 
-  return { room, fatal, busy, move, action, chat };
+  return { room, fatal, busy, move, action, chat, talk, hear, signal };
 }

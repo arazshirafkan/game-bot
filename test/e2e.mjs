@@ -486,6 +486,111 @@ await scenario('play with a bot: any game starts at once against a bot; it is pr
   assert.equal(b.state.turn, 0, 'whoever won the opening roll, it is the human\'s turn again (the bot has played)');
 });
 
+// ---------- size, voice, looking for players ----------
+
+await scenario('a room for friends: size and voice; seats are limited; voice is fixed once somebody came', async () => {
+  for (const bad of [{ size: 5 }, { size: 1 }, { size: '3' }]) assert.equal((await api('createRoom', U.eve, { game: 'ludo', ...bad })).code, 'BAD_OPTS');
+  const r = ok(await api('createRoom', U.eve, { game: 'hokm', size: 3, voice: true }));
+  assert.deepEqual([r.slots, r.opts], [[0, 1, 2], { size: 3, voice: true }]);
+  let s = ok(await api('roomAction', U.eve, { room: r.id, action: 'opts', voice: false }));
+  assert.ok(!s.opts.voice);
+  s = ok(await api('roomAction', U.eve, { room: r.id, action: 'opts', voice: true }));
+  ok(await api('joinRoom', U.dan, { room: r.id, game: 'hokm' }));
+  assert.equal((await api('roomAction', U.eve, { room: r.id, action: 'opts', voice: false })).code, 'VOICE_FIXED');
+  assert.ok((await api('roomAction', U.dan, { room: r.id, action: 'opts', size: 2 })).code, 'only the leader');
+  s = ok(await api('joinRoom', U.bea, { room: r.id, game: 'hokm' }));
+  assert.equal(s.status, 'playing');
+  assert.deepEqual(s.state.active, [0, 1, 2]);
+  assert.equal((await api('roomAction', U.eve, { room: r.id, action: 'opts', voice: false })).code !== undefined, true, 'never during the game');
+  assert.equal(ok(await api('getState', U.eve, { room: r.id, since: -1 })).opts.voice, true);
+});
+
+await scenario('looking for players: only the same size and voice meet, the game starts by itself and counts', async () => {
+  const find = async (u, o) => ok(await api('createRoom', u, { game: 'ttt', match: true, ...o }));
+  const a = await find(U.eve, { voice: false });
+  const b = await find(U.dan, { voice: true });
+  assert.notEqual(a.id, b.id, 'voice off and voice on never meet');
+  const ludo2 = await api('createRoom', U.ivan, { game: 'ludo', size: 2, match: true });
+  const ludo3 = await api('createRoom', U.bea, { game: 'ludo', size: 3, match: true });
+  if (ludo2.result && ludo3.result) assert.notEqual(ludo2.result.id, ludo3.result.id);
+  assert.equal((await api('roomAction', U.eve, { room: a.id, action: 'bots' })).code !== undefined, true);
+  const c = await find(U.ali, { voice: false });
+  assert.equal(c.id, a.id);
+  assert.equal(c.status, 'playing');
+  assert.deepEqual(c.seats.map((x) => x.bot), [false, false]);
+  const d = await find(U.bea, { voice: true });
+  assert.equal(d.id, b.id);
+});
+
+await scenario('looking for players: two who open a room at the same moment still meet; who is gone loses the seat', async () => {
+  const a = ok(await api('createRoom', U.eve, { game: 'four', match: true }));
+  tick(1);
+  const raw = rawDatabase();
+  /* as if Dan had looked before Eve's room was there */
+  raw.prepare("UPDATE rooms SET status = 'hidden' WHERE id = ?").run(a.id);
+  const b = ok(await api('createRoom', U.dan, { game: 'four', match: true }));
+  raw.prepare("UPDATE rooms SET status = 'waiting' WHERE id = ?").run(a.id);
+  assert.notEqual(a.id, b.id);
+  assert.equal(ok(await api('getState', U.dan, { room: b.id, since: -1 })).moved, a.id);
+  const s = ok(await api('getState', U.dan, { room: a.id, since: -1 }));
+  assert.equal(s.status, 'playing');
+  assert.ok(s.you >= 0);
+  const g = ok(await api('createRoom', U.eve, { game: 'snakes', size: 3, match: true }));
+  tick(2);
+  assert.equal(ok(await api('createRoom', U.dan, { game: 'snakes', size: 3, match: true })).id, g.id);
+  for (let i = 0; i < 5; i += 1) { tick(4); ok(await api('getState', U.dan, { room: g.id, since: -1 })); }
+  const left = ok(await api('getState', U.dan, { room: g.id, since: -1 }));
+  assert.equal(left.seats.filter((x) => x && x.name === 'Eve').length, 0);
+});
+
+await scenario('looking for players: when nobody comes, computer players with ordinary names fill in; no points', async () => {
+  const before = stat(U.eve, 'four') || null;
+  const r = ok(await api('createRoom', U.eve, { game: 'four', match: true }));
+  let s = r;
+  for (let i = 0; i < 40 && s.status === 'waiting'; i += 1) { tick(1); s = ok(await api('getState', U.eve, { room: r.id, since: -1 })); }
+  assert.equal(s.status, 'playing');
+  const other = s.seats[1 - s.you];
+  assert.ok(other.name.length > 1 && !other.bot, 'shown like anyone');
+  let waited = false;
+  for (let i = 0; i < 300 && s.status === 'playing'; i += 1) {
+    if (s.state.turn === s.you) {
+      const a = (await import('../tgcloud/lib/rooms.js')).MODS.four.auto(s.state, s.you, Math.random);
+      s = ok(await api('move', U.eve, { room: r.id, ver: s.ver, action: a }));
+      if (s.status === 'playing' && s.state.turn !== s.you) waited = true;
+    } else { tick(1); s = ok(await api('getState', U.eve, { room: r.id, since: -1 })); }
+  }
+  assert.equal(s.status, 'finished');
+  assert.ok(waited, 'it takes a moment to think');
+  assert.equal(s.practice, true, 'the result sheet says so');
+  assert.deepEqual(stat(U.eve, 'four') || null, before, 'nothing recorded');
+});
+
+await scenario('voice: only people in a running voice room pass messages, each to the right seat', async () => {
+  const r = ok(await api('createRoom', U.eve, { game: 'ttt', voice: true }));
+  assert.equal((await api('chat', U.eve, { room: r.id, signal: { to: -1, body: 'x' } })).code, 'NO_VOICE', 'not before the game');
+  ok(await api('joinRoom', U.dan, { room: r.id, game: 'ttt' }));
+  const talk = ok(await api('getState', U.dan, { room: r.id, since: -1 })).talk;
+  assert.ok(Number.isInteger(talk.sig) && talk.ice.length);
+  const say = (u, to, body) => api('chat', u, { room: r.id, signal: { to, body } });
+  ok(await say(U.eve, -1, 'hi'));
+  ok(await say(U.eve, 1, 'offer'));
+  const got = ok(await api('getState', U.dan, { room: r.id, since: -1, sig: talk.sig })).signals;
+  assert.deepEqual(got.map((x) => [x.from, x.body]), [[0, 'hi'], [0, 'offer']]);
+  assert.deepEqual(ok(await api('getState', U.eve, { room: r.id, since: -1, sig: talk.sig })).signals, [], 'not one\'s own');
+  const outsider = ok(await api('getState', U.bea, { room: r.id, since: -1, sig: 0 }));
+  assert.ok(!outsider.signals && !outsider.talk);
+  assert.equal((await say(U.bea, -1, 'x')).code, 'NOT_SEATED');
+  assert.equal((await say(U.eve, 0, 'x')).code, 'BAD_ACTION');
+  assert.equal((await say(U.eve, 1, 'x'.repeat(13000))).code, 'BAD_ACTION');
+  let code;
+  for (let i = 0; i < 45 && !code; i += 1) code = (await say(U.eve, 1, 'x')).code;
+  assert.equal(code, 'SLOW_DOWN');
+  const quiet = ok(await api('createRoom', U.eve, { game: 'ttt' }));
+  ok(await api('joinRoom', U.dan, { room: quiet.id, game: 'ttt' }));
+  assert.ok(!ok(await api('getState', U.eve, { room: quiet.id, since: -1, sig: 0 })).signals);
+  assert.equal((await api('chat', U.eve, { room: quiet.id, signal: { to: 1, body: 'x' } })).code, 'NO_VOICE');
+});
+
 // ---------- the newer games ----------
 
 const sq = (name) => (8 - Number(name[1])) * 8 + (name.charCodeAt(0) - 97);

@@ -1,9 +1,9 @@
 // The solo games that run here from the server's seed (tgcloud/lib/games/solitaire.js): three alike, bubbles,
-// burst, hop, and the dungeon. The moves are kept on this device, so an unfinished game goes on next time; at
+// burst, hop, the dungeon, the coloured tubes and the minefield. The moves are kept on this device, so an unfinished game goes on next time; at
 // the end they are sent, and the server plays them again to get the score.
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { allowed, B, covered, flight, FOES, H, hopTick, ledgeX, SOLO, spotOf, TRAY, U } from '../../tgcloud/lib/games/solitaire.js';
+import { allowed, B, covered, flight, FOES, H, hopTick, ledgeX, minesAround, pours, SOLO, spotOf, TRAY, TUBE, U } from '../../tgcloud/lib/games/solitaire.js';
 import { n, t } from '../i18n';
 import { ApiError, call, haptic } from '../tg';
 import { Button, GameArt, Overlay, Spinner, toast } from '../ui';
@@ -390,7 +390,110 @@ function Dungeon({ run }: { run: Run }) {
   );
 }
 
-const GAME: Record<string, (p: { run: Run }) => any> = { tiles: Tiles, bubble: Bubbles, burst: Burst, hop: Hop, dungeon: Dungeon };
+/* ---------- colours in tubes ---------- */
+
+const INKS = ['#f0384f', '#2f8bff', '#ffc22e', '#2fbf63', '#a04bff', '#ff8a2a', '#19c8d6', '#ff74b8', '#8a5a34', '#5a6b8c'];
+
+function Tubes({ run }: { run: Run }) {
+  const { g } = run;
+  const tick = useTick();
+  const [from, setFrom] = useState(-1);
+  const [poured, setPoured] = useState({ to: -1, n: 0, key: 0 });
+  const [done, setDone] = useState<number[][] | null>(null); /* the sorted tubes, for a moment before the next level */
+  const act = (m: number) => {
+    const before = (g.tubes as number[][]).map((x) => x.slice());
+    const e = run.play(m);
+    setFrom(-1);
+    if (!e) { haptic.warning(); return; }
+    if (e.type === 'pour') {
+      setPoured((p) => ({ to: e.to, n: e.n, key: p.key + 1 }));
+      if (e.full) haptic.success(); else haptic.tap();
+    } else haptic.select();
+    if (e.level) {
+      before[e.to].push(...before[e.from].splice(-e.n));
+      setDone(before);
+      window.setTimeout(() => { setDone(null); toast(t('solo_level_n', { n: g.level }), 'good'); }, 900);
+    }
+    tick();
+    if (g.over) { haptic.error(); run.finish(); }
+  };
+  const tap = (i: number) => {
+    if (done || g.over) return;
+    if (from < 0) { if (g.tubes[i].length) { haptic.select(); setFrom(i); } return; }
+    if (from === i) { setFrom(-1); return; }
+    if (pours(g.tubes[from], g.tubes[i])) act(from * 20 + i);
+    else if (g.tubes[i].length) { haptic.select(); setFrom(i); } else setFrom(-1);
+  };
+  const list: number[][] = done || g.tubes;
+  return (
+    <>
+      <div class="fu-head"><Stat k="fu_score" v={n(g.score)} /><Stat k="solo_level" v={n(g.level)} soft /></div>
+      <div class={`tubes${list.length > 8 ? ' many' : ''}${done ? ' done' : ''}`}>
+        {list.map((x, i) => (
+          <button key={i} data-i={i} class={`tube${from === i ? ' up' : ''}${x.length === TUBE && x.every((c) => c === x[0]) ? ' full' : ''}`} aria-label={n(i + 1)} onClick={() => tap(i)}>
+            <span>{x.map((c, k) => <i key={poured.to === i && k >= x.length - poured.n ? `p${poured.key}-${k}` : k} class={poured.to === i && poured.key && k >= x.length - poured.n ? 'in' : ''} style={{ background: INKS[c] }} />)}</span>
+          </button>
+        ))}
+      </div>
+      <div class="acts row">
+        <Button kind="secondary" disabled={!g.back || !g.past.length || !!done} onClick={() => act(-1)}>{t('tubes_back')} ({n(g.back)})</Button>
+        <Button kind="secondary" disabled={!g.more || !!done} onClick={() => act(-2)}>{t('tubes_more')} ({n(g.more)})</Button>
+        <Button kind="ghost" disabled={!!done} onClick={() => act(-3)}>{t('tubes_stop')}</Button>
+      </div>
+    </>
+  );
+}
+
+/* ---------- the minefield ---------- */
+
+const HOLD = 320; /* ms until a touch is a flag */
+
+function Sweeper({ run }: { run: Run }) {
+  const { g } = run;
+  const tick = useTick();
+  const [flags, setFlags] = useState(false); /* a tap sets a flag */
+  const [won, setWon] = useState<any>(null); /* the cleared field, for a moment */
+  const hold = useRef({ timer: 0, i: -1, done: false });
+  const act = (m: number) => {
+    if (won || g.over) return;
+    const old = { w: g.w, h: g.h, open: g.open.slice(), flag: g.flag.slice(), mine: null as any };
+    const e = run.play(m);
+    if (!e) { haptic.warning(); return; }
+    if (e.boom) haptic.error(); else if (e.type === 'flag') haptic.medium(); else haptic.tap();
+    if (e.level) {
+      for (const c of e.cells) old.open[c] = 1;
+      setWon(old);
+      haptic.success();
+      window.setTimeout(() => { setWon(null); toast(t('solo_level_n', { n: g.level }), 'good'); }, 900);
+    }
+    tick();
+    if (g.over) run.finish(1500);
+  };
+  const tap = (i: number) => act(g.open[i] ? 2000 + i : flags ? 1000 + i : g.flag[i] ? 1000 + i : i);
+  const down = (i: number) => {
+    window.clearTimeout(hold.current.timer);
+    hold.current = { i, done: false, timer: window.setTimeout(() => { hold.current.done = true; if (!g.open[i]) act(1000 + i); }, HOLD) };
+  };
+  const up = (i: number) => { window.clearTimeout(hold.current.timer); if (hold.current.i === i && !hold.current.done) tap(i); hold.current.i = -1; };
+  const stop = () => { window.clearTimeout(hold.current.timer); hold.current.i = -1; };
+  useEffect(() => stop, []);
+  const f = won || g;
+  return (
+    <>
+      <div class="fu-head"><Stat k="fu_score" v={n(g.score)} /><Stat k="solo_level" v={n(g.level)} soft /><Stat k="sweeper_mines" v={n(won ? 0 : g.mines - g.flag.filter(Boolean).length)} soft /></div>
+      <div class={`field${won ? ' done' : ''}`} style={{ '--w': f.w, '--h': f.h } as any} onContextMenu={(e) => e.preventDefault()} onPointerLeave={stop} onPointerCancel={stop}>
+        {(f.open as number[]).map((o, i) => {
+          const near = o && !won ? minesAround(g, i) : 0;
+          const mine = g.over && !won && g.mine?.[i];
+          return <button key={i} data-i={i} class={`${o ? 'open' : ''}${near ? ` n${near}` : ''}${mine ? ' mine' : ''}${g.over && g.boom === i ? ' boom' : ''}`} onPointerDown={() => down(i)} onPointerUp={() => up(i)}>{mine ? '💣' : f.flag[i] && !o ? '🚩' : near ? n(near) : ''}</button>;
+        })}
+      </div>
+      <div class="acts row"><div class="segmented">{[false, true].map((x) => <button key={String(x)} class={flags === x ? 'on' : ''} onClick={() => { haptic.select(); setFlags(x); }}>{x ? '🚩' : '⛏️'} {t(x ? 'sweeper_flag' : 'sweeper_open')}</button>)}</div></div>
+    </>
+  );
+}
+
+const GAME: Record<string, (p: { run: Run }) => any> = { tiles: Tiles, bubble: Bubbles, burst: Burst, hop: Hop, dungeon: Dungeon, tubes: Tubes, sweeper: Sweeper };
 
 export default function Solitaire({ game }: { game: string }) {
   const { run, over, result, failed, submit, fresh } = useRun(game);

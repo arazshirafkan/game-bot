@@ -1,4 +1,4 @@
-// Go on nine lines, and the corner pieces.
+// Go on nine lines, the corner pieces, nine men's morris, and walls and ways.
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import * as rules from '../../tgcloud/lib/games/boards.js';
 import { n, t } from '../i18n';
@@ -137,6 +137,150 @@ function Corners({ room, busy, move }: BoardProps) {
   );
 }
 
+/* ---------- nine men's morris ---------- */
+
+const MEN = ['#fdf6e6', '#2b2733'];
+const spotOf = (i: number) => (rules.MILL_AT[i] as number[]).map((v) => 11 + v * 13);
+
+function Mill({ room, busy, move }: BoardProps) {
+  const s = room.state;
+  const me = room.you;
+  const [says, say] = useSays();
+  const [pick, setPick] = useState(-1);
+  const animating = useReplay(room, (e) => {
+    if (e.type === 'go') { if (e.mill) { say(e.seat, t('mill_made')); haptic.medium(); } else haptic.soft(); return e.seat === me ? 0 : 450; }
+    if (e.type === 'take') { haptic.heavy(); return e.seat === me ? 0 : 500; }
+    return 0;
+  });
+  useEffect(() => setPick(-1), [s.seq]);
+  const mine = myTurn(room) && !animating;
+  const moves: { from: number; to: number }[] = mine && !s.take ? rules.millMoves(s, me) : [];
+  const placing = mine && s.hand[me] > 0;
+  const prey: number[] = mine && s.take ? rules.takeable(s.board, 1 - me) : [];
+  const goals = moves.filter((m) => placing || m.from === pick).map((m) => m.to);
+  const tap = (x: number, y: number) => {
+    const i = (rules.MILL_AT as number[][]).findIndex((_, k) => { const [u, v] = spotOf(k); return Math.hypot(u - x, v - y) < 6.5; });
+    if (i < 0 || busy) return;
+    if (s.take) {
+      if (!prey.includes(i)) { haptic.warning(); return; }
+      haptic.medium();
+      move({ type: 'take', at: i });
+    } else if (goals.includes(i)) { haptic.tap(); move(placing ? { type: 'go', to: i } : { type: 'go', from: pick, to: i }); } else if (!placing && moves.some((m) => m.from === i)) { haptic.select(); setPick(i); }
+  };
+  const ring = (k: number) => { const a = 11 + (3 - k) * 13; return <rect key={k} x={a} y={a} width={100 - 2 * a} height={100 - 2 * a} />; };
+  return (
+    <div class="hf">
+      <TablePlayers room={room} says={says} note={(x) => <><i class="man" style={{ background: MEN[x] }} /> {n(s.board.filter((c: number) => c === x).length + s.hand[x])}{s.hand[x] > 0 ? ` (+${n(s.hand[x])})` : ''}</>} />
+      <div class="cloth cloth-mill">
+        <Scene w={100} h={100} onDown={mine ? tap : undefined}>
+          <rect width="100" height="100" fill="#d9a25b" />
+          <g fill="none" stroke="#5b3413" stroke-width="1">{[3, 2, 1].map(ring)}<path d="M50 11V37M50 63V89M11 50H37M63 50H89" /></g>
+          {s.board.map((c: number, i: number) => {
+            const [x, y] = spotOf(i);
+            return (
+              <g key={i} data-i={i}>
+                <circle cx={x} cy={y} r="1.9" fill="#5b3413" />
+                {goals.includes(i) && <circle cx={x} cy={y} r="3.6" class="mill-goal" />}
+                {c >= 0 && (
+                  <g class="stone">
+                    <circle cx={x + 0.5} cy={y + 0.9} r="5" fill="#000" opacity=".25" />
+                    <circle cx={x} cy={y} r="5" fill={MEN[c]} stroke={c ? '#000' : '#c9b48c'} stroke-width=".5" />
+                    <circle cx={x} cy={y} r="3.2" fill="none" stroke={c ? '#5a5468' : '#d8c7a2'} stroke-width=".7" />
+                    {(pick === i || prey.includes(i) || (s.last.includes(i) && !mine)) && <circle cx={x} cy={y} r="5.6" fill="none" stroke={prey.includes(i) ? '#ff3b57' : '#7b5cff'} stroke-width="1.1" />}
+                  </g>
+                )}
+              </g>
+            );
+          })}
+        </Scene>
+      </div>
+      <p class="hint center turn-line">{animating ? ' ' : mine ? t(s.take ? 'mill_take' : placing ? 'mill_put' : 'mill_move') : turnLine(room)}</p>
+    </div>
+  );
+}
+
+/* ---------- walls and ways ---------- */
+
+/* A square is 10 wide with a gap of 2; the board is turned so that one's own side is at the bottom. */
+const Q = 12;
+const TURN = [0, 180, 270, 90];
+
+function Walls({ room, busy, move }: BoardProps) {
+  const s = room.state;
+  const me = room.you;
+  const [says, say] = useSays();
+  const [dir, setDir] = useState<'' | 'h' | 'v'>('');
+  const [at, setAt] = useState(-1);
+  const animating = useReplay(room, (e) => {
+    if (e.type === 'wall') { haptic.medium(); if (e.seat !== me) say(e.seat, t('walls_wall')); return e.seat === me ? 0 : 500; }
+    if (e.type === 'step') { haptic.soft(); return e.seat === me ? 0 : 450; }
+    return 0;
+  });
+  useEffect(() => { setAt(-1); setDir(''); }, [s.moves]);
+  const mine = myTurn(room) && !animating;
+  const steps: number[] = mine ? rules.wallSteps(s, me) : [];
+  const deg = TURN[Math.max(me, 0)];
+  /* from the screen to the board's own squares */
+  const back = (x: number, y: number): [number, number] => { const W2 = Q * 9 + 2; return deg === 0 ? [x, y] : deg === 180 ? [W2 - x, W2 - y] : deg === 90 ? [y, W2 - x] : [W2 - y, x]; };
+  const side = deg === 90 || deg === 270;
+  /* lying and standing as seen on the screen */
+  const real = (d: 'h' | 'v') => (side ? (d === 'h' ? 'v' : 'h') : d);
+  const tap = (sx: number, sy: number) => {
+    const [x, y] = back(sx, sy);
+    if (!dir) {
+      const c = Math.floor((y - 1) / Q) * 9 + Math.floor((x - 1) / Q);
+      if (steps.includes(c) && !busy) { haptic.tap(); move({ type: 'step', to: c }); }
+      return;
+    }
+    const k = (v: number) => Math.max(0, Math.min(7, Math.round((v - 1) / Q) - 1));
+    setAt(k(y) * 8 + k(x));
+    haptic.select();
+  };
+  const why = dir && at >= 0 ? rules.wallFits(s, real(dir), at) : 'x';
+  const Wall = ({ d, i, cls = '', fill = '#7a4a22' }: { d: string; i: number; cls?: string; fill?: string }) => {
+    const [r, c] = [Math.floor(i / 8), i % 8];
+    return d === 'h' ? <rect class={cls} x={c * Q + 2} y={(r + 1) * Q - 0.2} width={Q * 2 - 2} height="2.4" rx="1" fill={fill} /> : <rect class={cls} x={(c + 1) * Q - 0.2} y={r * Q + 2} width="2.4" height={Q * 2 - 2} rx="1" fill={fill} />;
+  };
+  const size = Q * 9 + 2;
+  return (
+    <div class="hf">
+      <TablePlayers room={room} says={says} note={(x) => <>🧱 {n(s.left[x])}</>} />
+      <div class="cloth cloth-walls">
+        <Scene w={size} h={size} onDown={mine ? tap : undefined} onMove={mine && dir ? tap : undefined}>
+          <g transform={`rotate(${deg} ${size / 2} ${size / 2})`}>
+            <rect width={size} height={size} fill="#f3dfc0" />
+            {Array.from({ length: 81 }, (_, i) => {
+              const goal = (s.active as number[]).filter((x) => rules.homeOf(x, i));
+              const own = goal.includes(me);
+              return <rect key={i} x={(i % 9) * Q + 2} y={Math.floor(i / 9) * Q + 2} width="10" height="10" rx="1.6" fill={own ? COLORS[me] : '#dcb887'} fill-opacity={own ? 0.35 : 1} />;
+            })}
+            {!dir && steps.map((c) => <circle key={c} data-step={c} class="walls-step" cx={(c % 9) * Q + 7} cy={Math.floor(c / 9) * Q + 7} r="2.6" fill={COLORS[me]} />)}
+            {s.h.map((i: number) => <Wall key={`h${i}`} d="h" i={i} cls="laid" fill={s.last?.dir === 'h' && s.last.at === i ? COLORS[s.last.seat] : undefined} />)}
+            {s.v.map((i: number) => <Wall key={`v${i}`} d="v" i={i} cls="laid" fill={s.last?.dir === 'v' && s.last.at === i ? COLORS[s.last.seat] : undefined} />)}
+            {dir && at >= 0 && <Wall d={real(dir)} i={at} cls="walls-try" fill={why ? '#ff3b57' : COLORS[me]} />}
+            {(s.active as number[]).map((x) => (
+              <g key={x} class="walls-pawn" style={{ transform: `translate(${(s.pos[x] % 9) * Q + 7}px, ${Math.floor(s.pos[x] / 9) * Q + 7}px)` }}>
+                <circle cx=".4" cy=".7" r="3.9" opacity=".25" /><circle r="3.9" fill={COLORS[x]} stroke="#fff" stroke-width=".8" /><circle r="1.5" fill="#fff" opacity=".75" />
+              </g>
+            ))}
+          </g>
+        </Scene>
+      </div>
+      <p class="hint center turn-line">{animating ? ' ' : mine ? (!dir ? t(steps.length ? 'walls_hint' : 'walls_place') : at >= 0 && why ? t(`err_${why.toLowerCase()}`) : t('walls_place')) : turnLine(room)}</p>
+      {mine && (
+        <div class="acts row walls-acts">
+          <button class={`step${!dir ? ' on' : ''}`} aria-label={t('walls_step')} onClick={() => { haptic.select(); setDir(''); }}>👣</button>
+          <button class={`step${dir === 'h' ? ' on' : ''}`} disabled={!s.left[me]} aria-label={t('walls_wall')} onClick={() => { haptic.select(); setDir('h'); }}><i class="lying" /></button>
+          <button class={`step${dir === 'v' ? ' on' : ''}`} disabled={!s.left[me]} aria-label={t('walls_wall')} onClick={() => { haptic.select(); setDir('v'); }}><i class="standing" /></button>
+          {!steps.length && !dir ? <Button disabled={busy} onClick={() => move({ type: 'stay' })}>{t('pass')}</Button>
+            : <Button disabled={busy || !dir || at < 0 || !!why} onClick={() => { haptic.medium(); move({ type: 'wall', dir: real(dir as 'h' | 'v'), at }); }}>{t('walls_build')}</Button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Boards(p: BoardProps) {
-  return p.room.game === 'go' ? <Go {...p} /> : <Corners {...p} />;
+  const Game = { go: Go, mill: Mill, walls: Walls }[p.room.game as string] || Corners;
+  return <Game {...p} />;
 }

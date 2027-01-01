@@ -205,7 +205,7 @@ test('bg: 300 random matches end, keep 15 checkers each, and every auto turn is 
 
 const hk = (over) => ({
   phase: 'play', hakem: 0, trump: 'H', hands: [[], [], [], []], trick: [], lead: 0, turn: 0, tricks: [0, 0], score: [0, 0],
-  target: 7, hand: 1, last: null, winner: null, log: [], seq: 0, ...over,
+  target: 7, hand: 1, last: null, winner: null, log: [], seq: 0, active: [0, 1, 2, 3], stock: [], seen: [null, null, null, null], ...over,
 });
 
 test('hokm: the first ace picks the Hakem; 13 cards each; trump is named from 5', () => {
@@ -290,6 +290,59 @@ test('hokm: 300 matches played by the AI are always legal and reach 7', () => {
     }
     assert.ok(Math.max(...s.score) >= 7);
   }
+});
+
+test('hokm for three: everyone alone, 17 cards, 6-6-5 is dealt again, five points', () => {
+  const rng = seeded(4);
+  let s = hokm.create({ size: 3, seats: [0, 1, 2] }, rng);
+  assert.deepEqual(s.active, [0, 1, 2]);
+  assert.deepEqual(s.hands.slice(0, 3).map((h) => h.length), [17, 17, 17]);
+  assert.equal(s.hands.flat().includes('C2'), false);
+  const hidden = hokm.view(s, (s.hakem + 1) % 3);
+  assert.equal(hidden.hands[s.hakem].length, 0);
+  let split = false;
+  for (let game = 0; game < 25; game += 1) {
+    let before = 0;
+    while (s.phase !== 'over') {
+      const seat = hokm.turn(s);
+      assert.ok(seat < 3);
+      const r = hokm.act(s, seat, hokm.auto(s, seat), rng);
+      assert.equal(r.error, undefined);
+      s = r.state;
+      if (s.log.some((e) => e.n > before && e.type === 'split')) split = true;
+      before = s.seq;
+    }
+    assert.equal(hokm.outcome(s).winners.length, 1);
+    assert.ok(Math.max(...s.score) >= 5);
+    s = hokm.create({ size: 3, seats: [0, 1, 2] }, rng);
+  }
+  assert.ok(split, 'six, six and five came up');
+});
+
+test('hokm for two: the Hakem drops three, the other two, then both draw up to 13; the card on offer is private', () => {
+  const rng = seeded(12);
+  let s = hokm.create({ size: 2, seats: [0, 1] }, rng);
+  assert.equal(s.phase, 'trump');
+  const [hakem, other] = [s.hakem, 1 - s.hakem];
+  s = hokm.act(s, hakem, { type: 'trump', suit: 'S' }, rng).state;
+  assert.equal(s.phase, 'drop');
+  for (const [seat, k] of [[hakem, 3], [other, 2]]) {
+    const at = hokm.turn(s);
+    assert.ok([hakem, other].includes(at));
+    const n = at === hakem ? 3 : 2;
+    assert.equal(hokm.act(s, at, { type: 'drop', cards: s.hands[at].slice(0, n - 1) }, rng).error, 'BAD_DROP', `${seat} ${k}`);
+    assert.equal(hokm.act(s, at, { type: 'drop', cards: Array(n).fill(s.hands[at][0]) }, rng).error, 'BAD_DROP');
+    s = hokm.act(s, at, { type: 'drop', cards: s.hands[at].slice(0, n) }, rng).state;
+  }
+  assert.equal(s.phase, 'draw');
+  const at = hokm.turn(s);
+  const [mine, theirs] = [hokm.view(s, at), hokm.view(s, 1 - at)];
+  assert.ok(mine.offer);
+  assert.ok(!theirs.offer && !JSON.stringify(theirs).includes(`"${mine.offer}"`), 'only who draws sees it');
+  assert.equal(typeof mine.stock, 'number');
+  while (s.phase === 'draw') s = hokm.act(s, hokm.turn(s), { type: 'draw', keep: rng() < 0.5 }, rng).state;
+  assert.deepEqual([s.phase, s.hands[0].length, s.hands[1].length], ['play', 13, 13]);
+  assert.equal(new Set(s.hands.flat()).size, 26);
 });
 
 // ---------- codeword ----------

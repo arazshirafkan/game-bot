@@ -7,8 +7,10 @@ import { has, n, rtl, t } from '../i18n';
 import { payloadFor } from '../../tgcloud/lib/payload.js';
 import { call, canShare, copyText, haptic, logEvent, onSite, openLink, shareLink, shareMessage, siteLink, switchInline } from '../tg';
 import { Avatar, Button, GameArt, Icon, Overlay, Segmented, Spinner, TimerRing, toast } from '../ui';
-import { type ChatState, myTurn, type RoomView, useRoom } from '../useRoom';
+import { type ChatState, errorText, myTurn, type RoomView, useRoom } from '../useRoom';
+import { useVoice, type VoiceState } from '../voice';
 import { ChatBar, ChatBubble, ChatPanel } from './Chat';
+import { onOff, prefs, savePrefs, sizesOf } from './Setup';
 
 export type BoardProps = { room: RoomView; busy: boolean; move: (a: Record<string, unknown>) => Promise<boolean> };
 
@@ -43,7 +45,8 @@ const BOARDS: Record<string, Load> = {
   ...from(['darts', 'archery', 'hoops', 'cups', 'skee', 'penalty'], () => import('../games/Aim')),
   ...from(['tanks', 'arena'], () => import('../games/Battle')),
   ...from(['letters', 'wordhunt'], () => import('../games/Words')),
-  ...from(['go', 'polys'], () => import('../games/Boards')),
+  snakes: () => import('../games/Snakes'),
+  ...from(['go', 'polys', 'mill', 'walls'], () => import('../games/Boards')),
   ...from(['realm', 'legion', 'gems'], () => import('../games/War')),
   ...from(['estate'], () => import('../games/Estate')),
   ...from(['draw'], () => import('../games/Draw')),
@@ -87,7 +90,7 @@ function Seat({ seat, i, room, onSit }: { seat: RoomView; i: number; room: RoomV
       <div class="seat empty">
         <div class="avatar seat-empty">+</div>
         <span class="hint">{t('lobby_empty_seat')}</span>
-        {canSit && room.seats.length > 2 && <button class="chip brand" onClick={() => onSit(i)}>{t('lobby_sit')}</button>}
+        {canSit && !room.opts.match && room.slots.length > 2 && <button class="chip brand" onClick={() => onSit(i)}>{t('lobby_sit')}</button>}
       </div>
     );
   }
@@ -175,9 +178,69 @@ function InviteSheet({ game, roomId, onClose }: { game: string; roomId: string; 
   );
 }
 
+/* The seats as they will be at the table: two teams, several players, or a duel. */
+function Seats({ room, onSit }: { room: RoomView; onSit: (i: number) => void }) {
+  const slots: number[] = room.slots;
+  const seat = (i: number) => <Seat key={i} seat={room.seats[i]} i={i} room={room} onSit={onSit} />;
+  if (TEAMS.includes(room.game) && slots.length === 4) {
+    return (
+      <div class="teams">
+        {[0, 1].map((team) => (
+          <div key={team} class={`card team team-${team}`}>
+            <div class="team-label">{t('lobby_team', { n: team + 1 })}</div>
+            {[team, team + 2].map(seat)}
+          </div>
+        ))}
+      </div>
+    );
+  }
+  if (slots.length > 2) return <div class="seat-grid">{slots.map((i) => <div key={i} class={`seat-slot slot-${i}`}>{seat(i)}</div>)}</div>;
+  return <div class="duel">{seat(slots[0])}<div class="vs">VS</div>{seat(slots[1])}</div>;
+}
+
+/* Looking for players who chose the same number of players and the same voice. */
+function Searching({ room, act }: { room: RoomView; act: (i: Record<string, unknown>) => Promise<boolean> }) {
+  const { back } = useApp();
+  return (
+    <div class="lobby searching screen-in">
+      <div class="lobby-head">
+        <GameArt game={room.game} size={88} />
+        <h1>{t(`game_${room.game}`)}</h1>
+        <p class="hint waiting">{t('match_searching', { n: room.slots.filter((i: number) => room.seats[i]).length, m: room.slots.length })}<span class="dots"><i /><i /><i /></span></p>
+      </div>
+      <Seats room={room} onSit={() => {}} />
+      <div class="chips"><span class="chip"><Icon name="users" size={14} />{t('players_n', { n: room.slots.length })}</span><span class="chip"><Icon name={room.opts.voice ? 'mic' : 'micoff'} size={14} />{t('setup_voice')}: {t(room.opts.voice ? 'setup_on' : 'setup_off')}</span></div>
+      <p class="hint center">{t('match_note')}</p>
+      <div class="stack lobby-actions"><Button kind="ghost" block onClick={async () => { if (await act({ action: 'leave' })) back(); }}>{t('match_cancel')}</Button></div>
+    </div>
+  );
+}
+
+/* My microphone, and the others with theirs. */
+function VoiceBar({ room, voice }: { room: RoomView; voice: VoiceState }) {
+  return (
+    <div class="voice-bar">
+      <button class={`mic${voice.mic ? ' on' : ''}`} aria-pressed={voice.mic} disabled={!voice.works} onClick={() => { haptic.medium(); voice.toggle(); }}>
+        <Icon name={voice.mic ? 'mic' : 'micoff'} size={20} />
+        <span>{t(!voice.works ? 'voice_none' : voice.denied ? 'voice_denied' : voice.mic ? 'voice_on' : 'voice_off')}</span>
+      </button>
+      <div class="voice-seats">
+        {room.seats.map((s: RoomView, i: number) => {
+          if (!s || s.me || s.bot) return null;
+          const mic = !!voice.peers[i]?.mic;
+          return <div key={i} class={`${mic ? 'on' : ''}${voice.peers[i]?.up ? ' up' : ''}`} data-seat={i} title={s.name}><Avatar name={s.name} size="sm" seed={s.name + i} /><i><Icon name={mic ? 'mic' : 'micoff'} size={10} /></i></div>;
+        })}
+      </div>
+    </div>
+  );
+}
+
 function Lobby({ room, act, busy }: { room: RoomView; act: (i: Record<string, unknown>) => Promise<boolean>; busy: boolean }) {
   const { back } = useApp();
   const filled = room.seats.filter(Boolean).length;
+  const many = room.slots.length;
+  const sizes = sizesOf(room.game);
+  const people = room.seats.filter((s: RoomView) => s && !s.bot).length;
   const away = room.seats.filter((s: RoomView) => s && s.here === false).map((s: RoomView) => s.name);
   const [botsIn, setBotsIn] = useState(room.botsIn ?? 0);
   const at = useRef(Date.now());
@@ -198,33 +261,12 @@ function Lobby({ room, act, busy }: { room: RoomView; act: (i: Record<string, un
         <GameArt game={room.game} size={88} />
         <h1>{t(`game_${room.game}`)}</h1>
         <p class="hint waiting">
-          {away.length && filled === room.seats.length ? t('lobby_waiting_for', { name: away.join(rtl() ? '، ' : ', ') }) : t('lobby_waiting', { n: filled, m: room.seats.length })}
+          {away.length && filled === many ? t('lobby_waiting_for', { name: away.join(rtl() ? '، ' : ', ') }) : t('lobby_waiting', { n: filled, m: many })}
           <span class="dots"><i /><i /><i /></span>
         </p>
       </div>
 
-      {TEAMS.includes(room.game) ? (
-        <div class="teams">
-          {[0, 1].map((team) => (
-            <div key={team} class={`card team team-${team}`}>
-              <div class="team-label">{t('lobby_team', { n: team + 1 })}</div>
-              {[team, team + 2].map((i) => <Seat key={i} seat={room.seats[i]} i={i} room={room} onSit={sit} />)}
-            </div>
-          ))}
-        </div>
-      ) : room.seats.length > 2 ? (
-        <div class="seat-grid">
-          {room.seats.map((s: RoomView, i: number) => (
-            <div key={i} class={`seat-slot slot-${i}`}><Seat seat={s} i={i} room={room} onSit={sit} /></div>
-          ))}
-        </div>
-      ) : (
-        <div class="duel">
-          <Seat seat={room.seats[0]} i={0} room={room} onSit={sit} />
-          <div class="vs">VS</div>
-          <Seat seat={room.seats[1]} i={1} room={room} onSit={sit} />
-        </div>
-      )}
+      <Seats room={room} onSit={sit} />
 
       {room.you < 0 && <p class="hint center">{t('lobby_spectating')}</p>}
 
@@ -238,6 +280,16 @@ function Lobby({ room, act, busy }: { room: RoomView; act: (i: Record<string, un
           )}
         </div>
       )}
+      <div class="card lobby-choices">
+        {sizes.length > 1 && (
+          <div class="choice" data-c="size"><span><Icon name="users" size={18} />{t('setup_players')}</span>
+            {room.creator && room.you >= 0 ? <Segmented value={many} options={sizes.map((v) => ({ value: v, label: n(v) }))} onChange={(v) => act({ action: 'opts', size: v })} /> : <b>{n(many)}</b>}
+          </div>
+        )}
+        <div class="choice" data-c="voice"><span><Icon name={room.opts.voice ? 'mic' : 'micoff'} size={18} />{t('setup_voice')}</span>
+          {room.creator && room.you >= 0 && people < 2 ? <Segmented value={room.opts.voice ? 1 : 0} options={onOff()} onChange={(v) => act({ action: 'opts', voice: !!v })} /> : <b>{t(room.opts.voice ? 'setup_on' : 'setup_off')}</b>}
+        </div>
+      </div>
 
       <div class="stack lobby-actions">
         {room.you >= 0 && (
@@ -252,7 +304,7 @@ function Lobby({ room, act, busy }: { room: RoomView; act: (i: Record<string, un
         {room.creator && room.you >= 0 && (
           <Button kind="secondary" block disabled={busy || botsIn > 0} onClick={() => act({ action: 'bots' })}>
             <Icon name="bot" size={18} />
-            {botsIn > 0 ? t('lobby_fill_in', { s: botsIn }) : room.seats.length > 2 ? t('lobby_fill_bots') : t('lobby_play_bot')}
+            {botsIn > 0 ? t('lobby_fill_in', { s: botsIn }) : many > 2 ? t('lobby_fill_bots') : t('lobby_play_bot')}
           </Button>
         )}
         {room.creator && room.you >= 0 && <p class="hint center bot-note">{t('lobby_bot_note')}</p>}
@@ -286,8 +338,7 @@ function Players({ room }: { room: RoomView }) {
 }
 
 /* Everyone's points at the end, best first (fewest first where points are bad). */
-function Standings({ room, winners }: { room: RoomView; winners: number[] }) {
-  const pts = room.state.pts as number[];
+function Standings({ room, winners, pts = room.state.pts }: { room: RoomView; winners: number[]; pts?: number[] }) {
   const order = (room.state.active as number[]).slice().sort((a, b) => Number(winners.includes(b)) - Number(winners.includes(a)) || (FEWEST.includes(room.game) ? pts[a] - pts[b] : pts[b] - pts[a]));
   return (
     <div class="standings">
@@ -315,8 +366,19 @@ function Help({ game, onClose }: { game: string; onClose: () => void }) {
   );
 }
 
-function Result({ room, act, busy, chat, onChat }: { room: RoomView; act: (i: Record<string, unknown>) => Promise<boolean>; busy: boolean; chat: ChatState; onChat: () => void }) {
-  const { back } = useApp();
+function Result({ room, act, busy, chat, onChat, voice }: { voice: VoiceState | null; room: RoomView; act: (i: Record<string, unknown>) => Promise<boolean>; busy: boolean; chat: ChatState; onChat: (() => void) | null }) {
+  const { back, swap } = useApp();
+  const [looking, setLooking] = useState(false);
+  const next = async () => {
+    setLooking(true);
+    try {
+      const r = await call('createRoom', { game: room.game, size: room.slots.length, voice: !!room.opts.voice, match: true });
+      swap({ name: 'room', game: room.game, room: r.id });
+    } catch (e) {
+      toast(errorText(e), 'bad');
+      setLooking(false);
+    }
+  };
   const res = room.result;
   const mine = room.you >= 0;
   const won = mine && res.winners.includes(room.you);
@@ -337,7 +399,8 @@ function Result({ room, act, busy, chat, onChat }: { room: RoomView; act: (i: Re
       {res.forfeit !== undefined && <p class="hint">{t('result_forfeit', { name: seatName(room.seats[res.forfeit], t, n) || '?' })}</p>}
       {room.game === 'ttt' && <p class="hint">{t('ttt_score', { a: room.state.score[0], d: room.state.score[2], b: room.state.score[1] })}</p>}
       {room.game === 'bg' && <p class="hint">{t('bg_score', { a: room.state.score[0], b: room.state.score[1], target: room.state.target })}</p>}
-      {room.game === 'hokm' && <p class="hint">{t('hokm_hands', { a: room.state.score[0], b: room.state.score[1], target: room.state.target })}</p>}
+      {room.game === 'hokm' && (room.state.active?.length || 4) === 4 && <p class="hint">{t('hokm_hands', { a: room.state.score[0], b: room.state.score[1], target: room.state.target })}</p>}
+      {room.game === 'hokm' && room.state.active?.length < 4 && <Standings room={room} winners={res.winners} pts={room.state.score} />}
       {room.game === 'reversi' && <p class="hint">⚫ {t('score_line', { a: room.state.count[0], b: room.state.count[1] })} ⚪</p>}
       {room.game === 'dots' && <p class="hint">🔵 {t('score_line', { a: room.state.count[0], b: room.state.count[1] })} 🔴</p>}
       {room.game === 'mancala' && <p class="hint">🌱 {t('score_line', { a: room.state.pits[6], b: room.state.pits[13] })}</p>}
@@ -349,22 +412,29 @@ function Result({ room, act, busy, chat, onChat }: { room: RoomView; act: (i: Re
       {['wolf', 'council'].includes(room.game) && <p class="hint">{room.game === 'wolf' ? '🐺' : '🗡️'} {room.seats.map((s: any, i: number) => (room.state.roles?.[i] === 'wolf' || room.state.spies?.[i] === 1 ? seatName(s, t, n) : '')).filter(Boolean).join(t('comma'))}</p>}
       {room.state.pts && <Standings room={room} winners={res.winners} />}
       {['spades', 'shelem'].includes(room.game) && <p class="hint">{t('score_line', { a: room.state.score[Math.max(room.you, 0) % 2], b: room.state.score[1 - (Math.max(room.you, 0) % 2)] })}</p>}
+      {mine && room.opts.match && room.practice && <p class="hint">{t('result_practice')}</p>}
       <div class="stack" style={{ marginTop: '18px' }}>
+        {mine && room.opts.match && <Button block disabled={busy || looking} onClick={next}><Icon name="search" size={18} />{t('match_next')}</Button>}
         {mine && (
-          <Button block disabled={busy || room.rematch.mine} onClick={() => act({ action: 'rematch' })}>
+          <Button kind={room.opts.match ? 'secondary' : 'primary'} block disabled={busy || room.rematch.mine} onClick={() => act({ action: 'rematch' })}>
             <Icon name="refresh" size={18} />
             {room.rematch.votes ? t('rematch_votes', { n: room.rematch.votes, m: room.rematch.needed }) : t('rematch')}
           </Button>
         )}
-        <Button kind="secondary" block onClick={onChat}><Icon name="chat" size={18} />{t('chat')}{chat.unread > 0 && <i class="badge">{n(chat.unread)}</i>}</Button>
+        {onChat && <Button kind="secondary" block onClick={onChat}><Icon name="chat" size={18} />{t('chat')}{chat.unread > 0 && <i class="badge">{n(chat.unread)}</i>}</Button>}
         <Button kind="ghost" block onClick={back}>{t('back_home')}</Button>
+        {voice && <VoiceBar room={room} voice={voice} />}
       </div>
     </Overlay>
   );
 }
 
 export function Room({ game, roomId }: { game: string; roomId: string }) {
-  const { room, fatal, busy, move, action, chat } = useRoom(game, roomId);
+  const { swap, back } = useApp();
+  const { room, fatal, busy, move, action, chat, talk, hear, signal } = useRoom(game, roomId, (id) => swap({ name: 'room', game, room: id }));
+  const voice = useVoice(room, talk, hear, signal);
+  const [chatOn, setChatOn] = useState(prefs().chat);
+  const switchChat = (on: boolean) => { setChatOn(on); savePrefs({ chat: on }); if (on) chat.read(); };
   const [chatting, setChatting] = useState(false);
   const [help, setHelp] = useState(false);
   const openChat = (on: boolean) => { setChatting(on); chat.setOpen(on); };
@@ -378,9 +448,9 @@ export function Room({ game, roomId }: { game: string; roomId: string }) {
 
   if (fatal) return <div class="center-screen"><div class="stack"><div style={{ fontSize: '40px' }}>⌛</div><p>{fatal}</p></div></div>;
   if (!room || !Board) return <div class="center-screen"><Spinner /></div>;
-  const talk = (
+  const panels = (
     <>
-      <ChatBubble chat={chat} open={chatting} />
+      {chatOn && <ChatBubble chat={chat} open={chatting} />}
       {chatting && <ChatPanel chat={chat} canWrite={room.you >= 0} onClose={() => openChat(false)} />}
       {help && <Help game={game} onClose={() => setHelp(false)} />}
     </>
@@ -388,10 +458,16 @@ export function Room({ game, roomId }: { game: string; roomId: string }) {
   const bar = (
     <div class="room-bar">
       {has(`help_${game}`) && <button class="help-btn" aria-label={t('how_to_play')} onClick={() => { haptic.tap(); setHelp(true); }}>?</button>}
-      {(room.you >= 0 || chat.list.length > 0) && <ChatBar chat={chat} onOpen={() => openChat(true)} />}
+      {(room.you >= 0 || chat.list.length > 0) && <ChatBar chat={chat} on={chatOn} setOn={switchChat} onOpen={() => openChat(true)} />}
     </div>
   );
-  if (room.status === 'waiting') return <><Lobby room={room} act={action} busy={busy} />{bar}{talk}</>;
+  if (room.opts.match && room.you < 0) {
+    /* gone for too long while the others were waiting */
+    if (room.status === 'waiting') return <div class="center-screen"><Spinner /></div>;
+    return <div class="center-screen"><div class="stack"><div style={{ fontSize: '40px' }}>⌛</div><p>{t('match_lost')}</p><Button onClick={back}>{t('back_home')}</Button></div></div>;
+  }
+  if (room.status === 'waiting' && room.opts.match) return <><Searching room={room} act={action} />{bar}{panels}</>;
+  if (room.status === 'waiting') return <><Lobby room={room} act={action} busy={busy} />{bar}{panels}</>;
   if (room.status === 'expired') return <div class="center-screen"><div class="stack"><div style={{ fontSize: '40px' }}>⌛</div><p>{t('error_room')}</p></div></div>;
   return (
     <div class={`room room-${room.game} screen-in`}>
@@ -402,9 +478,10 @@ export function Room({ game, roomId }: { game: string; roomId: string }) {
         </div>
       )}
       <Board room={room} busy={busy} move={move} />
+      {voice && <VoiceBar room={room} voice={voice} />}
       {bar}
-      {room.status === 'finished' && room.result && <Result room={room} act={action} busy={busy} chat={chat} onChat={() => openChat(true)} />}
-      {talk}
+      {room.status === 'finished' && room.result && <Result voice={voice} room={room} act={action} busy={busy} chat={chat} onChat={chatOn ? () => openChat(true) : null} />}
+      {panels}
     </div>
   );
 }

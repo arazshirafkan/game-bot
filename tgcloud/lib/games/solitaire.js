@@ -1,5 +1,5 @@
 /*
- * Five solo games that, like Fusion, run in the Mini App from a seed the server handed out; the server then
+ * Seven solo games that, like Fusion, run in the Mini App from a seed the server handed out; the server then
  * replays the moves (replay()) and counts only the score it gets itself.
  * Each game: start(seed) → g { score, over, … }; play(g, move) → what happened (for the screen), or null if the
  * move isn't allowed. `g` is changed in place. Only whole numbers, so that every browser counts the same.
@@ -8,6 +8,8 @@
  * bubble   Shoot bubbles; three or more of a colour burst and what hangs on them falls. Misses bring new rows.
  * burst    Tap two or more touching blocks of a colour; six or more leave a bomb. Reach the goal of each level.
  * hop      The ball jumps by itself; steer it from ledge to ledge. Moves are [ticks, where to] pairs.
+ * tubes    Pour colours from tube to tube until each holds one colour. Levels with more and more colours.
+ * sweeper  Open every square that hides no mine; the numbers count the mines around. Bigger fields each level.
  * dungeon  Nine cards: step onto a neighbour and meet what is there. A sword takes the blows before you do.
  */
 import { randInt, seeded, shuffle } from './util.js';
@@ -347,8 +349,176 @@ const dungeon = {
   },
 };
 
-export const SOLO = { tiles, bubble, burst, hop, dungeon };
-const MOST = { hop: 6000 };
+/* ---------- colours in tubes ---------- */
+
+export const TUBE = 4;
+const LAST_MOVE = 5000; /* a game of tubes or of the minefield ends after this many moves */
+const topRun = (t) => { let n = 0; while (n < t.length && t[t.length - 1 - n] === t[t.length - 1]) n += 1; return n; };
+const pure = (t) => topRun(t) === t.length;
+/* How many go from tube a to tube b (0: it can't be done). */
+export const pours = (a, b) => (!a.length || a === b || b.length >= TUBE || (b.length && b[b.length - 1] !== a[a.length - 1]) ? 0 : Math.min(topRun(a), TUBE - b.length));
+/* The pours that change anything: a tube of one colour is not moved into an empty one, and one empty tube is like another. */
+function usefulPours(tubes) {
+  const out = [];
+  const empty = tubes.findIndex((t) => !t.length);
+  tubes.forEach((a, i) => {
+    if (!a.length || (pure(a) && a.length === TUBE)) return;
+    tubes.forEach((b, j) => {
+      if (!b.length && (j !== empty || pure(a))) return;
+      if (pours(a, b)) out.push([i, j]);
+    });
+  });
+  return out;
+}
+const sorted = (tubes) => tubes.every((t) => !t.length || (t.length === TUBE && pure(t)));
+/* A way to sort the tubes: [[from, to], …], or null if none was found within `most` positions. */
+export function sortPlan(tubes, most = 3000) {
+  const seen = new Set();
+  let left = most;
+  const go = (ts, path) => {
+    if (sorted(ts)) return path;
+    const key = ts.map((t) => t.join('')).sort().join('|');
+    if (seen.has(key) || left <= 0) return null;
+    seen.add(key);
+    left -= 1;
+    const worth = ([i, j]) => (ts[j].length ? 4 : 0) + (topRun(ts[i]) === ts[i].length ? 3 : 0) + (pours(ts[i], ts[j]) === topRun(ts[i]) ? 1 : 0);
+    for (const [i, j] of usefulPours(ts).sort((p, q) => worth(q) - worth(p))) {
+      const next = ts.slice();
+      const n = pours(ts[i], ts[j]);
+      next[i] = ts[i].slice(0, -n);
+      next[j] = ts[j].concat(ts[i].slice(-n));
+      const r = go(next, path.concat([[i, j]]));
+      if (r) return r;
+    }
+    return null;
+  };
+  return go(tubes, []);
+}
+function fillTubes(g) {
+  const colours = Math.min(10, 2 + g.level);
+  do {
+    const all = shuffle(Array.from({ length: colours * TUBE }, (_, i) => Math.floor(i / TUBE)), g.rng);
+    g.tubes = Array.from({ length: colours }, (_, i) => all.slice(i * TUBE, (i + 1) * TUBE));
+    g.tubes.push([], []);
+  } while (sorted(g.tubes) || !sortPlan(g.tubes));
+  g.colours = colours;
+  g.past = [];
+}
+const tubes = {
+  start(seed) {
+    const g = { rng: seeded(seed), score: 0, over: false, level: 1, back: 5, more: 1, count: 0 };
+    fillTubes(g);
+    return g;
+  },
+  /* from * 20 + to; -1 takes the last pour back, -2 brings another empty tube, -3 stops here */
+  play(g, m) {
+    if (!whole(m) || m < -3 || m >= 400) return null;
+    let e;
+    if (m === -3) { g.over = true; return { type: 'stop' }; }
+    if (m === -1) {
+      if (!g.back || !g.past.length) return null;
+      const [i, j, n] = g.past.pop();
+      g.back -= 1;
+      g.tubes[i].push(...g.tubes[j].splice(-n));
+      e = { type: 'back', from: j, to: i, n };
+    } else if (m === -2) {
+      if (!g.more) return null;
+      g.more -= 1;
+      g.tubes.push([]);
+      e = { type: 'more' };
+    } else {
+      const [i, j] = [Math.floor(m / 20), m % 20];
+      const [a, b] = [g.tubes[i], g.tubes[j]];
+      const n = a && b ? pours(a, b) : 0;
+      if (!n) return null;
+      b.push(...a.splice(-n));
+      g.past.push([i, j, n]);
+      e = { type: 'pour', from: i, to: j, n, full: b.length === TUBE && pure(b), level: false };
+      if (sorted(g.tubes)) {
+        g.score += g.colours * 20 + g.level * 10;
+        g.level += 1;
+        g.back = Math.min(9, g.back + 2);
+        if (g.level % 3 === 0) g.more = Math.min(2, g.more + 1);
+        fillTubes(g);
+        e.level = true;
+      }
+    }
+    g.count += 1;
+    if ((!usefulPours(g.tubes).length && !(g.back && g.past.length) && !g.more) || g.count >= LAST_MOVE) g.over = true;
+    return e;
+  },
+};
+
+/* ---------- the minefield ---------- */
+
+const FIELDS = [[8, 10, 10], [9, 11, 15], [9, 13, 20]]; /* wide, high, mines */
+const aroundCell = (g, i) => {
+  const [x, y] = [i % g.w, Math.floor(i / g.w)];
+  const out = [];
+  for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) if ((dx || dy) && x + dx >= 0 && x + dx < g.w && y + dy >= 0 && y + dy < g.h) out.push(i + dy * g.w + dx);
+  return out;
+};
+export const minesAround = (g, i) => aroundCell(g, i).filter((c) => g.mine && g.mine[c]).length;
+function newField(g) {
+  [g.w, g.h, g.mines] = FIELDS[g.level - 1] || [10, 13, Math.min(34, 22 + (g.level - 3) * 2)];
+  g.mine = null; /* laid when the first square has been opened, never on it or next to it */
+  g.open = Array(g.w * g.h).fill(0);
+  g.flag = Array(g.w * g.h).fill(0);
+}
+const sweeper = {
+  start(seed) {
+    const g = { rng: seeded(seed), score: 0, over: false, level: 1, count: 0, boom: -1 };
+    newField(g);
+    return g;
+  },
+  /* a square: open it; 1000 + square: put or take the flag; 2000 + square: open what is around a number whose flags are set */
+  play(g, m) {
+    if (!whole(m) || m < 0) return null;
+    const i = m % 1000;
+    const kind = Math.floor(m / 1000);
+    if (kind > 2 || i >= g.w * g.h) return null;
+    const e = { type: ['open', 'flag', 'open'][kind], i, cells: [], boom: false, level: false };
+    if (kind === 1) {
+      if (g.open[i]) return null;
+      g.flag[i] = 1 - g.flag[i];
+    } else {
+      let todo = [i];
+      if (kind === 2) {
+        const near = aroundCell(g, i);
+        if (!g.open[i] || near.filter((c) => g.flag[c]).length !== minesAround(g, i)) return null;
+        todo = near.filter((c) => !g.open[c] && !g.flag[c]);
+        if (!todo.length) return null;
+      } else if (g.open[i] || g.flag[i]) return null;
+      if (!g.mine) {
+        const safe = new Set([i, ...aroundCell(g, i)]);
+        const laid = new Set(shuffle(g.open.map((_, c) => c).filter((c) => !safe.has(c)), g.rng).slice(0, g.mines));
+        g.mine = g.open.map((_, c) => (laid.has(c) ? 1 : 0));
+      }
+      const hit = todo.find((c) => g.mine[c]);
+      if (hit !== undefined) { g.boom = hit; g.over = true; e.boom = true; return e; }
+      while (todo.length) {
+        const c = todo.pop();
+        if (g.open[c] || g.flag[c]) continue;
+        g.open[c] = 1;
+        g.score += 1;
+        e.cells.push(c);
+        if (!minesAround(g, c)) todo.push(...aroundCell(g, c));
+      }
+      if (g.open.every((x, c) => x || g.mine[c])) {
+        g.score += 50 * g.level;
+        g.level += 1;
+        newField(g);
+        e.level = true;
+      }
+    }
+    g.count += 1;
+    if (g.count >= LAST_MOVE) g.over = true;
+    return e;
+  },
+};
+
+export const SOLO = { tiles, bubble, burst, hop, dungeon, tubes, sweeper };
+const MOST = { hop: 6000, tubes: LAST_MOVE, sweeper: LAST_MOVE };
 
 /* Plays the submitted moves again: { score, moves, ms: how long it takes at least } or { error }. */
 export function replay(id, seed, moves) {

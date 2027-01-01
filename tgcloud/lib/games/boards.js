@@ -1,5 +1,5 @@
 /*
- * Two games of territory. Pure.
+ * Games on a plain board. Pure.
  *
  * Go (2, nine by nine): surround. Black starts, white gets 6.5 points; stones without liberties are taken; no
  *   suicide, and a position may not come back at once (ko). After two passes the board is counted: stones,
@@ -8,6 +8,9 @@
  * Corners (2 to 4): each has 21 pieces of one to five squares. The first goes to your own corner; every next
  *   piece must touch one of yours at a corner and may never touch one along an edge. Who can't go on, stops.
  *   Every square laid is a point, all pieces laid 15 more. 14 squares wide for two, 20 for more.
+ * Nine men's morris (2): put nine men on the 24 points, then move along the lines. Three in a line take a man.
+ * Walls and ways (2 to 4): be the first on the other side; a turn is a step or a wall, and a wall may never
+ *   close the last way of anyone.
  */
 import { leaders, nextSeat, perSeat, rules, seatsOf } from './cards.js';
 import { clone, logEvent, randInt, shuffle } from './util.js';
@@ -324,4 +327,228 @@ export const polys = rules({
     return { type: 'lay', p: best.p, o: best.o, x: best.x, y: best.y };
   },
   view: (s) => clone(s),
+});
+
+/* ---------- nine men's morris ---------- */
+
+/* The points: three squares inside each other, eight points each, from the top left corner clockwise. */
+export const MILL_AT = [3, 2, 1].flatMap((r) => [[-r, -r], [0, -r], [r, -r], [r, 0], [r, r], [0, r], [-r, r], [-r, 0]]).map(([x, y]) => [x + 3, y + 3]);
+export const MILL_NEAR = Array.from({ length: 24 }, (_, i) => {
+  const ring = Math.floor(i / 8) * 8;
+  const k = i % 8;
+  return [ring + ((k + 1) % 8), ring + ((k + 7) % 8), k % 2 && i >= 8 && i - 8, k % 2 && i < 16 && i + 8].filter((x) => x !== false);
+});
+const LINES = [0, 8, 16].flatMap((r) => [[0, 1, 2], [2, 3, 4], [4, 5, 6], [6, 7, 0]].map((l) => l.map((x) => x + r))).concat([1, 3, 5, 7].map((k) => [k, k + 8, k + 16]));
+const LINES_AT = Array.from({ length: 24 }, (_, i) => LINES.filter((l) => l.includes(i)));
+const inMill = (b, at) => LINES_AT[at].some((l) => l.every((x) => b[x] === b[at]));
+const menOf = (b, c) => b.reduce((n, x) => n + (x === c), 0);
+/* The men of `c` that may be taken: those outside a line, or any if all stand in one. */
+export function takeable(b, c) {
+  const mine = b.map((x, i) => (x === c ? i : -1)).filter((i) => i >= 0);
+  const loose = mine.filter((i) => !inMill(b, i));
+  return loose.length ? loose : mine;
+}
+/* The moves of `seat`, without the taking: [{ from, to }], from -1 while men are still in hand. */
+export function millMoves(s, seat) {
+  const free = s.board.map((x, i) => (x === -1 ? i : -1)).filter((i) => i >= 0);
+  if (s.hand[seat] > 0) return free.map((to) => ({ from: -1, to }));
+  const fly = menOf(s.board, seat) === 3;
+  return s.board.flatMap((x, from) => (x === seat ? (fly ? free : MILL_NEAR[from].filter((to) => s.board[to] === -1)).map((to) => ({ from, to })) : []));
+}
+/* For the bot: every whole move of `c` on { board, hand }, the taking included. */
+function millTurns(s, c) {
+  const out = [];
+  for (const { from, to } of millMoves(s, c)) {
+    const b = s.board.slice();
+    if (from >= 0) b[from] = -1;
+    b[to] = c;
+    const hand = s.hand.slice();
+    if (from < 0) hand[c] -= 1;
+    if (!inMill(b, to)) { out.push({ from, to, take: -1, s: { board: b, hand } }); continue; }
+    for (const take of takeable(b, 1 - c)) { const d = b.slice(); d[take] = -1; out.push({ from, to, take, s: { board: d, hand } }); }
+  }
+  return out;
+}
+function millWorth(s, c) {
+  const side = (x) => {
+    const b = s.board;
+    let v = (menOf(b, x) + s.hand[x]) * 100;
+    for (const l of LINES) { const own = l.filter((i) => b[i] === x).length; if (own === 3) v += 12; else if (own === 2 && l.some((i) => b[i] === -1)) v += 9; }
+    for (let i = 0; i < 24; i += 1) if (b[i] === x) v += MILL_NEAR[i].reduce((n, j) => n + (b[j] === -1 ? 2 : 0), 0) + MILL_NEAR[i].length;
+    return v;
+  };
+  return side(c) - side(1 - c);
+}
+function millSearch(s, c, depth, alpha, beta) {
+  if (menOf(s.board, c) + s.hand[c] < 3) return -9000 - depth;
+  const turns = depth ? millTurns(s, c) : millMoves(s, c);
+  if (!turns.length) return -9000 - depth;
+  if (!depth) return millWorth(s, c);
+  let best = -Infinity;
+  for (const m of turns.sort((a, b) => b.take - a.take)) {
+    best = Math.max(best, -millSearch(m.s, 1 - c, depth - 1, -beta, -Math.max(alpha, best)));
+    if (best >= beta) break;
+  }
+  return best;
+}
+const QUIET = 60; /* so many moves without a new man or a taken one: a draw */
+
+export const mill = rules({
+  SEATS: 2,
+  TURN_SEC: 45,
+  LEAVER_BECOMES_BOT: false,
+  create(_opts, rng = Math.random) {
+    const s = { active: [0, 1], board: Array(24).fill(-1), hand: [9, 9], lost: [0, 0], turn: randInt(2, rng), take: false, last: [], quiet: 0, w: null, log: [], seq: 0 };
+    logEvent(s, { type: 'start', seat: s.turn });
+    return s;
+  },
+  act(state, seat, a) {
+    if (state.w) return { error: 'GAME_OVER' };
+    if (seat !== state.turn) return { error: 'NOT_YOUR_TURN' };
+    const s = clone(state);
+    if (s.take) {
+      if (a?.type !== 'take' || !Number.isInteger(a.at) || s.board[a.at] !== 1 - seat) return { error: 'TAKE_ONE' };
+      if (!takeable(s.board, 1 - seat).includes(a.at)) return { error: 'IN_A_MILL' };
+      s.board[a.at] = -1;
+      s.lost[1 - seat] += 1;
+      s.take = false;
+      s.quiet = 0;
+      logEvent(s, { type: 'take', seat, at: a.at });
+    } else {
+      const from = s.hand[seat] > 0 ? -1 : a?.from;
+      if (a?.type !== 'go' || !millMoves(s, seat).some((m) => m.from === from && m.to === a.to)) return { error: 'ILLEGAL_MOVE' };
+      if (from >= 0) s.board[from] = -1; else s.hand[seat] -= 1;
+      s.board[a.to] = seat;
+      s.last = from >= 0 ? [from, a.to] : [a.to];
+      s.quiet = from >= 0 ? s.quiet + 1 : 0;
+      const line = inMill(s.board, a.to);
+      logEvent(s, { type: 'go', seat, from, to: a.to, mill: line });
+      if (line) { s.take = true; return { state: s }; }
+    }
+    s.turn = 1 - seat;
+    if (menOf(s.board, s.turn) + s.hand[s.turn] < 3 || !millMoves(s, s.turn).length) s.w = [seat];
+    else if (s.quiet >= QUIET) s.w = [0, 1];
+    if (s.w) { s.turn = -1; logEvent(s, { type: 'end', w: s.w }); }
+    return { state: s };
+  },
+  auto(state, seat, rng = Math.random) {
+    /* the man to take was decided together with the move; here it is simply the best one */
+    const pick = (list, worth) => list.map((x) => ({ x, v: worth(x) + rng() * 3 })).reduce((p, q) => (q.v > p.v ? q : p)).x;
+    if (state.take) return { type: 'take', at: pick(takeable(state.board, 1 - seat), (at) => { const b = state.board.slice(); b[at] = -1; return -millSearch({ board: b, hand: state.hand }, 1 - seat, 1, -1e9, 1e9); }) };
+    const turns = millTurns(state, seat);
+    const m = pick(turns, (x) => -millSearch(x.s, 1 - seat, turns.length > 30 ? 1 : 2, -1e9, 1e9));
+    return m.from < 0 ? { type: 'go', to: m.to } : { type: 'go', from: m.from, to: m.to };
+  },
+  view: (s) => s,
+});
+
+/* ---------- walls and ways ---------- */
+
+/*
+ * Nine by nine squares. A wall is two squares long and starts at one of the 8 × 8 crossings (row * 8 + column):
+ * `h` lies between two rows, `v` between two columns. Seats start in the middle of their side: bottom, top, left, right.
+ */
+export const FENCES = { 2: 10, 3: 7, 4: 5 };
+const LONGEST_WALK = 400; /* moves; then whoever is nearest wins */
+const SIDE = [(c) => c < 9, (c) => c >= 72, (c) => c % 9 === 8, (c) => c % 9 === 0];
+export const homeOf = (seat, cell) => SIDE[seat](cell);
+/* May one step from cell a to its neighbour b? */
+function openWay(s, a, b) {
+  const [r, c] = [Math.floor(Math.min(a, b) / 9), Math.min(a, b) % 9];
+  const wall = (list, y, x) => y >= 0 && y < 8 && x >= 0 && x < 8 && list.includes(y * 8 + x);
+  return Math.abs(a - b) === 9 ? !wall(s.h, r, c) && !wall(s.h, r, c - 1) : !wall(s.v, r, c) && !wall(s.v, r - 1, c);
+}
+const beside = (c) => [c >= 9 && c - 9, c % 9 < 8 && c + 1, c < 72 && c + 9, c % 9 > 0 && c - 1].filter((x) => x !== false);
+/* Where a pawn can go: one step, over a neighbour, or past it to the side when the way over is closed. */
+export function wallSteps(s, seat) {
+  const at = s.pos[seat];
+  const taken = (c) => s.active.some((x) => x !== seat && s.pos[x] === c);
+  const out = new Set();
+  for (const n of beside(at)) {
+    if (!openWay(s, at, n)) continue;
+    if (!taken(n)) { out.add(n); continue; }
+    const over = n + (n - at);
+    if (beside(n).includes(over) && openWay(s, n, over) && !taken(over)) { out.add(over); continue; }
+    for (const m of beside(n)) if (m !== at && m !== over && openWay(s, n, m) && !taken(m)) out.add(m);
+  }
+  return [...out];
+}
+/* Steps to the far side for each cell, going backwards from it (other pawns don't count): an array of 81. */
+function distances(s, seat) {
+  const d = Array(81).fill(-1);
+  const q = [];
+  for (let c = 0; c < 81; c += 1) if (homeOf(seat, c)) { d[c] = 0; q.push(c); }
+  for (let k = 0; k < q.length; k += 1) for (const n of beside(q[k])) if (d[n] < 0 && openWay(s, q[k], n)) { d[n] = d[q[k]] + 1; q.push(n); }
+  return d;
+}
+export const wayLeft = (s, seat) => distances(s, seat)[s.pos[seat]];
+/* Why a wall can't stand there, or ''. */
+export function wallFits(s, dir, at) {
+  const [r, c] = [Math.floor(at / 8), at % 8];
+  const own = dir === 'h' ? s.h : s.v;
+  if (s.h.includes(at) || s.v.includes(at)) return 'WALL_TAKEN';
+  if (dir === 'h' ? (c > 0 && own.includes(at - 1)) || (c < 7 && own.includes(at + 1)) : (r > 0 && own.includes(at - 8)) || (r < 7 && own.includes(at + 8))) return 'WALL_TAKEN';
+  const t = { ...s, [dir]: own.concat([at]) };
+  return s.active.every((x) => wayLeft(t, x) >= 0) ? '' : 'WALL_CLOSES';
+}
+
+export const walls = rules({
+  SEATS: 4,
+  MIN_SEATS: 2,
+  TURN_SEC: 45,
+  create(opts, rng = Math.random) {
+    const active = seatsOf(opts, 4, 2);
+    const s = { active, pos: perSeat(4, active, (i) => [76, 4, 36, 44][i]), left: perSeat(4, active, () => FENCES[active.length]), h: [], v: [], turn: active[randInt(active.length, rng)], moves: 0, last: null, w: null, log: [], seq: 0 };
+    logEvent(s, { type: 'start', seat: s.turn });
+    return s;
+  },
+  act(state, seat, a) {
+    if (state.w) return { error: 'GAME_OVER' };
+    if (seat !== state.turn) return { error: 'NOT_YOUR_TURN' };
+    const s = clone(state);
+    if (a?.type === 'step' && Number.isInteger(a.to)) {
+      if (!wallSteps(s, seat).includes(a.to)) return { error: 'ILLEGAL_MOVE' };
+      logEvent(s, { type: 'step', seat, from: s.pos[seat], to: a.to });
+      s.pos[seat] = a.to;
+      s.last = null;
+      if (homeOf(seat, a.to)) s.w = [seat];
+    } else if (a?.type === 'wall' && ['h', 'v'].includes(a.dir) && Number.isInteger(a.at) && a.at >= 0 && a.at < 64) {
+      if (!s.left[seat]) return { error: 'NO_WALLS' };
+      const error = wallFits(s, a.dir, a.at);
+      if (error) return { error };
+      s[a.dir].push(a.at);
+      s.left[seat] -= 1;
+      s.last = { dir: a.dir, at: a.at, seat };
+      logEvent(s, { type: 'wall', seat, dir: a.dir, at: a.at });
+    } else if (a?.type === 'stay' && !wallSteps(s, seat).length) logEvent(s, { type: 'stay', seat }); /* shut in by pawns and walls */
+    else return { error: 'BAD_ACTION' };
+    s.moves += 1;
+    if (!s.w && s.moves >= LONGEST_WALK) s.w = [leaders(perSeat(4, s.active, (i) => wayLeft(s, i)), s.active, true)[0]];
+    if (s.w) { s.turn = -1; logEvent(s, { type: 'end', w: s.w }); } else s.turn = nextSeat(s.active, seat);
+    return { state: s };
+  },
+  /* Runs the shortest way; when someone else is nearer, it looks for the wall that costs them most and it least. */
+  auto(state, seat, rng = Math.random) {
+    const steps = wallSteps(state, seat);
+    const d = distances(state, seat);
+    const mine = d[state.pos[seat]];
+    const rival = state.active.filter((x) => x !== seat).map((x) => ({ x, way: wayLeft(state, x) })).reduce((a, b) => (b.way < a.way ? b : a));
+    if (state.left[seat] && (!steps.length || (rival.way <= mine && rng() < 0.85) || rival.way <= 2)) {
+      let best = null;
+      const p = state.pos[rival.x];
+      for (const dir of ['h', 'v']) {
+        for (let at = 0; at < 64; at += 1) {
+          /* only walls near the one to be stopped */
+          if (Math.abs(Math.floor(at / 8) - Math.floor(p / 9)) > 3 || Math.abs((at % 8) - (p % 9)) > 3 || wallFits(state, dir, at)) continue;
+          const t = { ...state, [dir]: state[dir].concat([at]) };
+          const v = wayLeft(t, rival.x) - rival.way - (wayLeft(t, seat) - mine) * 1.2 + rng() * 0.3;
+          if (!best || v > best.v) best = { v, dir, at };
+        }
+      }
+      if (best && (best.v >= 0.8 || !steps.length)) return { type: 'wall', dir: best.dir, at: best.at };
+    }
+    if (!steps.length) return { type: 'stay' };
+    return { type: 'step', to: steps.map((to) => ({ to, v: d[to] + rng() * 0.5 })).reduce((a, b) => (b.v < a.v ? b : a)).to };
+  },
+  view: (s) => s,
 });

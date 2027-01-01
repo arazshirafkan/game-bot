@@ -42,4 +42,4 @@ export const GAME_ICONS = { ttt: '❌⭕', bg: '🎲', hokm: '🃏', codeword: '
   pool: '🎱', darts: '🎯', bowling: '🎳', golf: '⛳', penalty: '⚽', hoops: '🏀', carrom: '🔴', archery: '🏹', tanks: '💥', arena: '⚔️', cups: '🥤', skee: '🌀', slide: '🥏',
   letters: '🔠', wordhunt: '🔎', estate: '🏙️', realm: '🚩', gems: '💎', polys: '🧩', go: '⚪', legion: '🏰',
   draw: '✏️', trivia: '🧠', bingo: '🔢', blanks: '💬', island: '🏝️', tiles: '🀄', bubble: '🫧', burst: '🟪', hop: '🏀', dungeon: '🏚️',
-  wolf: '🐺', council: '🗡️' };
+  wolf: '🐺', council: '🗡️', snakes: '🐍', mill: '⚪', walls: '🧱', tubes: '🧪', sweeper: '💣' };
